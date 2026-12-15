@@ -1031,7 +1031,7 @@ input::placeholder,textarea::placeholder{color:#6b7280}
 <nav id="sidebar">
   <div class="sb-logo">
     <div class="sb-icon">ML</div>
-    <div><div class="sb-title">Panel Maestro Pro</div><div class="sb-ver">v337 · Argentina </div></div>
+    <div><div class="sb-title">Panel Maestro Pro</div><div class="sb-ver">v338 · Argentina </div></div>
   </div>
   <a class="sb-store" href="#dashboard" onclick="showSection('dashboard');return false;">
     <div><div class="sb-store-name" id="sb-store">Tu Tienda</div><div class="sb-store-sub"><div class="online-dot"></div>Conectado</div></div>
@@ -5111,6 +5111,7 @@ input::placeholder,textarea::placeholder{color:#6b7280}
         <button class="btn btn-ghost btn-sm" onclick="document.getElementById('cta-xlsx-file').click()" title="Importar un .xlsx exportado previamente para aplicar cambios masivos">📤 Importar Excel</button>
         <input type="file" id="cta-xlsx-file" accept=".xlsx,.xls,.csv" style="display:none" onchange="ctaImportExcel(this.files[0])">
         <button class="btn btn-ghost btn-sm" onclick="ctaOpenStock()" title="Ver y administrar stock + catálogo de productos"><span style="display:inline-block;font-size:14px;line-height:1.2">📦</span> Stock y catálogo</button>
+        <button class="btn btn-ghost btn-sm" id="cta-rev-btn" onclick="ctaRevisarStock()" title="Ventas que no descontaron stock, o que descontaron otro producto u otra cantidad">🔎 Revisar stock</button>
         <button class="btn btn-ghost btn-sm" onclick="ctaOpenPrecios()" title="Lista de precios editable por canal (Clásica / Premium / Woo / Mayorista y columnas propias)">💲 Lista de Precios</button>
         <button class="btn btn-ghost btn-sm" onclick="ctaOpenOrigenes()" title="Editar nombres y emojis de los orígenes (renombrar actualiza todas las filas)">⚙️ Orígenes</button>
         <button class="btn btn-ghost btn-sm" onclick="ctaOpenCategorias()" title="Editar las categorías de egreso (insumos, impuestos, proveedores...)">🧾 Egresos</button>
@@ -5153,7 +5154,7 @@ input::placeholder,textarea::placeholder{color:#6b7280}
           <th style="text-align:right;white-space:nowrap;cursor:pointer;user-select:none" onclick="ctaSort('envio')" title="Costo de envío. Clic para ordenar.">Envío <span id="cta-sort-envio" style="font-size:10px"></span></th>
           <th style="text-align:right;cursor:pointer;user-select:none" onclick="ctaSort('monto')">Monto <span id="cta-sort-monto" style="font-size:10px"></span></th>
           <th style="text-align:right;white-space:nowrap" title="Saldo acumulado (ingresos − egresos). No incluye envío.">Saldo</th>
-          <th style="text-align:right;white-space:nowrap;cursor:pointer;user-select:none" onclick="ctaSort('rentab')" title="Lo que te queda de cada venta: monto cobrado menos el costo de las tazas, sobre el monto cobrado. Si la venta tiene varios productos es el promedio de toda la operación. No descuenta caja, tinta ni publicidad. Clic para ordenar.">Rentabilidad <span id="cta-sort-rentab" style="font-size:10px"></span></th>
+          <th style="text-align:right;white-space:nowrap;cursor:pointer;user-select:none" onclick="ctaSort('rentab')" title="Ganancia sobre el costo, con los costos de 🧮 Calculadora de Rentabilidad. Pasá el mouse por cada venta para ver el detalle. Clic para ordenar.">Rentabilidad <span id="cta-sort-rentab" style="font-size:10px"></span></th>
           <th style="text-align:center;cursor:pointer;user-select:none;white-space:nowrap" onclick="ctaSort('estado')">Estado <span id="cta-sort-estado" style="font-size:10px"></span></th>
           <th style="text-align:center;width:34px" title="Color de resaltado de la fila">🎨</th>
           <th style="text-align:center;min-width:96px">Acciones</th>
@@ -29647,7 +29648,7 @@ function _ctaHuella(o) {
   try {
     const c = Object.assign({}, o);
     delete c.upd;
-    delete c._stk; delete c._stockApplied;   // v336: los administra el worker
+    delete c._stk; delete c._stockApplied; delete c._stkPend;   // v336: los administra el worker
     return JSON.stringify(c);
   } catch (e) { return String(Math.random()); }
 }
@@ -30491,43 +30492,131 @@ function _ctaChartOpts(moneyY) {
   };
 }
 
-// ── v337 · RENTABILIDAD POR OPERACIÓN ────────────────────────────
-// (monto cobrado − costo de los productos) / monto cobrado. Con varios productos se
-// suman todos los costos, así el resultado es el promedio ponderado de la operación.
-// El costo es el de 📦 Stock y catálogo vigente en la FECHA de la venta (costoHist, worker v163).
+// ── v338 · RENTABILIDAD POR OPERACIÓN, CON LOS COSTOS DE LA 🧮 CALCULADORA ──
+// ganancia = monto cobrado − costo de origen − conceptos del canal que ese monto todavía no descontó
+// rentabilidad = ganancia ÷ costo de origen (la misma definición que usa la Calculadora)
+// Costo de origen = blanco + flete + producción + extra del cálculo guardado de ese producto.
+function _ctaFechaISO(f) {      // "12/12/26" → "2026-12-12"
+  const m = String(f || '').match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/);
+  return m ? (m[3].length === 2 ? '20' + m[3] : m[3]) + '-' + m[2].padStart(2, '0') + '-' + m[1].padStart(2, '0') : '';
+}
+// Precio de venta al público de la operación (sin descontar nada)
+function _ctaPrecioVenta(o) { return (o.items || []).reduce((a, i) => a + (Number(i.cant) || 0) * (Number(i.unit) || 0), 0); }
+// id de producto del catálogo → cálculos guardados que le corresponden (el más nuevo primero)
+let _ctaCalcCache = { t: 0, m: null };
+function _ctaCalculos() {
+  if (_ctaCalcCache.m && Date.now() - _ctaCalcCache.t < 2000) return _ctaCalcCache.m;
+  const m = new Map(), cats = _ctaState.catalogo;
+  const esInt = c => /^interior\b/.test(_ctaNormToken(c.nombre));
+  let hist = []; try { hist = pcLoadHistory(); } catch (e) {}
+  hist.forEach(h => {
+    if (!h || !h.channels) return;
+    pcHistEnsure(h);
+    if (!(h.origen > 0)) return;
+    const n = ' ' + _ctaNormToken(h.nombre) + ' ';
+    let van = [], exacto = false;
+    if (n.includes(' interior ')) {
+      // "INTERIOR TAZA COLORES" vale para todos los interiores; "INTERIOR ROJO", solo para el rojo
+      const ints = cats.filter(esInt), color = c => _ctaNormToken(c.nombre).replace(/^interior /, '').replace(/ \d.*$/, '');
+      let largo = 0;
+      ints.forEach(c => { const k = color(c); if (k && n.includes(' ' + k + ' ') && k.length > largo) { van = [c]; largo = k.length; exacto = true; } });
+      if (!van.length) van = ints;
+    } else {
+      let largo = 0;
+      cats.forEach(c => { if (esInt(c)) return; [c.nombre].concat(c.match || []).forEach(x => { const k = _ctaNormToken(x); if (k.length > largo && n.includes(' ' + k + ' ')) { van = [c]; largo = k.length; } }); });
+    }
+    const creado = Number(h.id) > 1e12 ? _ctaLocalDate(new Date(Number(h.id))) : '';
+    van.forEach(c => { if (!m.has(c.id)) m.set(c.id, []); m.get(c.id).push({ h, exacto, creado, act: _ctaFechaISO(h.fecha) }); });
+  });
+  m.forEach(l => l.sort((a, b) => (b.exacto - a.exacto) || b.act.localeCompare(a.act) || (Number(b.h.id) || 0) - (Number(a.h.id) || 0)));
+  _ctaCalcCache = { t: Date.now(), m };
+  return m;
+}
+// Cálculo y costo de origen que regían en la fecha de la venta (la Calculadora guarda los costos anteriores)
+function _ctaCalcEn(cat, fecha) {
+  let l = _ctaCalculos().get(cat.id);
+  if (!l) return null;
+  if (l[0].exacto) l = l.filter(x => x.exacto);
+  const x = l.find(x => x.creado <= fecha) || l.slice().sort((a, b) => a.creado.localeCompare(b.creado))[0];
+  const despues = (x.h.precios_hist || []).filter(p => _ctaFechaISO(p.fecha) > fecha && Number(p.origen) > 0);
+  return { h: x.h, origen: despues.length ? Number(despues[despues.length - 1].origen) : x.h.origen };
+}
+// Canal de la Calculadora y qué parte de los costos YA viene descontada en el monto
+function _ctaCanalDe(o) {
+  const og = _ctaNormToken(o.origen), venta = _ctaPrecioVenta(o), monto = Number(o.monto) || 0;
+  const bruto = !o.netoML && venta > 0 && Math.abs(venta - monto) < 1;
+  if (o.src === 'ml' || /\bmercado ?libre\b|^ml\b/.test(og)) return { tipo: 'ml', neto: !(o.src === 'ml' && bruto) };
+  if (o.src === 'woo' || /\bweb\b|\btiendaimpala\b/.test(og)) return { tipo: 'woo', id: 'woo', neto: !bruto, sinCom: /^(bacs|cod|cheque)\b/i.test(o.pago || '') };
+  const cfg = ((typeof _pcCfg !== 'undefined' && _pcCfg && _pcCfg.channels) || []).find(c => !c.base && og && (og.includes(_ctaNormToken(c.label)) || _ctaNormToken(c.label).includes(og)));
+  if (cfg) return { tipo: 'otro', id: cfg.id, neto: true };
+  return { tipo: 'directa', neto: true };
+}
+function _ctaRentab(o) {
+  if (!o || o.tipo !== 'ingreso' || o.cancelada || o.estado === 'cancelada') return null;
+  if ((o.fecha || '') < CTA_STOCK_DESDE) return { pct: null, porque: 'Venta anterior al ' + CTA_STOCK_DESDE.split('-').reverse().join('/') + ': no hay costo guardado de esa época' };
+  const monto = Number(o.monto) || 0, its = o.items || [];
+  if (!its.length) return { pct: null, porque: 'La operación no tiene productos cargados: elegilos en 🛒' };
+  if (monto <= 0) return { pct: null, porque: 'Operación sin monto' };
+  const canal = _ctaCanalDe(o), filas = [];
+  for (const it of its) {
+    const c = _ctaCatMatch(it), q = Number(it.cant) || 0;
+    if (!c) return { pct: null, porque: 'Producto no reconocido: ' + (it.nombre || '(vacío)') };
+    const calc = _ctaCalcEn(c, o.fecha), u = calc ? calc.origen : _ctaCostoEn(c, o.fecha);
+    if (!u) return { pct: null, porque: c.nombre + ' no está en la Calculadora ni tiene costo en Stock y catálogo' };
+    filas.push({ c, q, u, h: calc && calc.h, venta: q * (Number(it.unit) || 0) });
+  }
+  const costo = filas.reduce((a, f) => a + f.q * f.u, 0);
+  if (!(costo > 0)) return { pct: null, porque: 'Productos sin cantidad' };
+  // Si falta algún precio por producto, el monto se reparte según el costo
+  if (filas.some(f => !f.venta)) filas.forEach(f => { f.venta = monto * f.q * f.u / costo; });
+  const conc = new Map(), det = [], sinCalc = [];
+  let objetivo = null;
+  filas.forEach(f => {
+    det.push(f.q + ' × ' + f.c.nombre + ': costo ' + PERSO_FMT_MONEY(f.u) + ' c/u' + (f.h ? '' : ' (de Stock y catálogo)'));
+    if (!f.h) { sinCalc.push(f.c.nombre); return; }
+    const ch = f.h.channels, pu = f.venta / (f.q || 1), cerca = ids => ids.filter(i => ch[i] && ch[i].precio > 0).sort((a, b) => Math.abs(ch[a].precio - pu) - Math.abs(ch[b].precio - pu))[0];
+    const id = canal.tipo === 'ml' ? cerca(['clasica', 'premium']) : canal.tipo === 'directa' ? cerca(['woo', 'mayor']) : canal.id;
+    const st = id && ch[id];
+    if (!st) { sinCalc.push(f.c.nombre); return; }
+    if (filas.length === 1 && st.precio > 0 && f.h.rent && f.h.rent[id] != null) objetivo = { rent: f.h.rent[id], precio: st.precio, canal: (PC_CH_LBL[id] || id) };
+    const sumar = (nom, v) => { if (v > 0) conc.set(nom, (conc.get(nom) || 0) + v); };
+    _pcConceptos(_pcEnsure(st)).forEach(k => {
+      if (!k.on || k.tipo !== 'costo') return;
+      const nom = k.f ? _pcName(id, k.f) : (k.x.name || 'Otro');
+      if (canal.tipo === 'directa') { if (k.f === 'com' || k.f === 'hosting' || k.f === 'retenciones') return; }
+      else {
+        if (canal.sinCom && k.f === 'com') return;
+        // el neto que acredita la plataforma ya viene sin comisión, cuotas ni retenciones de impuestos
+        if (canal.neto && (k.f === 'com' || k.f === 'retenciones' || (k.f === 'iibb' && canal.tipo !== 'woo') || (k.x && /cuota|financ/i.test(k.x.name || '')))) return;
+      }
+      sumar(nom, k.pct / 100 * (k.base === 'costo' ? f.q * f.u : f.venta) + k.fix * f.q);
+    });
+    if (!canal.neto && !canal.sinCom) sumar(_pcName(id, 'flatfee'), (Number(st.flatFee) || 0) * f.q);
+  });
+  const otros = [...conc.values()].reduce((a, v) => a + v, 0), gan = monto - costo - otros;
+  return { pct: gan / costo * 100, gan, costo, otros, conc: [...conc], det, objetivo, margen: gan / monto * 100,
+    estimado: !canal.neto && !canal.sinCom, sinCalc, varios: its.length > 1 };
+}
+function _ctaRentabCell(o) {
+  const r = _ctaRentab(o);
+  if (!r || r.pct == null) return '<td style="text-align:right;color:var(--text3)"' + (r ? ' title="' + _persoEsc(r.porque) + '"' : '') + '>—</td>';
+  const col = r.gan < 0 ? '#dc2626' : r.pct >= 60 ? '#15803d' : '#b45309', aprox = r.estimado || r.sinCalc.length;
+  const tip = 'Cobrado ' + PERSO_FMT_MONEY(o.monto) + (r.estimado ? ' (sin descontar comisiones)' : '') + '\n− Costo de origen ' + PERSO_FMT_MONEY(r.costo) + '\n   ' + r.det.join('\n   ') +
+    r.conc.map(([n, v]) => '\n− ' + n + ' ' + PERSO_FMT_MONEY(v)).join('') + '\n= Te queda ' + PERSO_FMT_MONEY(r.gan) +
+    '\n\nRentabilidad sobre el costo: ' + Math.round(r.pct) + '% · margen sobre lo cobrado: ' + Math.round(r.margen) + '%' +
+    (r.objetivo ? '\nEn la Calculadora (' + r.objetivo.canal + ', ' + PERSO_FMT_MONEY(r.objetivo.precio) + '): ' + Math.round(r.objetivo.rent) + '%' : '') +
+    (r.estimado ? '\n≈ Comisión estimada con la Calculadora hasta que llegue el neto real' : '') +
+    (r.sinCalc.length ? '\n≈ Sin cálculo guardado para ' + r.sinCalc.join(', ') + ': guardalo en 🧮 Rentabilidad con el nombre del producto' : '');
+  return '<td style="text-align:right;white-space:nowrap;line-height:1.2" title="' + _persoEsc(tip) + '"><span style="font-weight:700;color:' + col + '">' + (aprox ? '≈ ' : '') + Math.round(r.pct) + '%</span>' +
+    '<div style="font-size:10.5px;color:var(--text3)">' + PERSO_FMT_MONEY(r.gan) + '</div></td>';
+}
+// Respaldo para productos sin cálculo: costo de 📦 Stock y catálogo en la fecha de la venta
 function _ctaCostoEn(c, fecha) {
   const h = c.costoHist;
   if (!Array.isArray(h) || !h.length) return Number(c.costo) || 0;
   let v = h[0].c;
   h.forEach(x => { if ((x.d || '') <= (fecha || '')) v = x.c; });
   return Number(v) || 0;
-}
-function _ctaRentab(o) {
-  if (!o || o.tipo !== 'ingreso' || o.cancelada) return null;
-  if ((o.fecha || '') < CTA_STOCK_DESDE) return { pct: null, porque: 'Venta anterior al ' + CTA_STOCK_DESDE.split('-').reverse().join('/') + ': no hay costo guardado de esa época' };
-  const monto = Number(o.monto) || 0, its = o.items || [];
-  if (!its.length) return { pct: null, porque: 'La operación no tiene productos cargados' };
-  if (monto <= 0) return { pct: null, porque: 'Operación sin monto' };
-  let costo = 0; const det = [];
-  for (const it of its) {
-    const c = _ctaCatMatch(it), q = Number(it.cant) || 0;
-    if (!c) return { pct: null, porque: 'Producto no reconocido: ' + (it.nombre || '(vacío)') };
-    const u = _ctaCostoEn(c, o.fecha);
-    if (!u) return { pct: null, porque: c.nombre + ' no tiene costo en Stock y catálogo' };
-    costo += u * q; det.push(q + ' × ' + c.nombre + ' ' + PERSO_FMT_MONEY(u));
-  }
-  const gan = monto - costo;
-  return { pct: gan / monto * 100, gan, costo, det, varios: its.length > 1 };
-}
-function _ctaRentabCell(o) {
-  const r = _ctaRentab(o);
-  if (!r || r.pct == null) return '<td style="text-align:right;color:var(--text3)"' + (r ? ' title="' + _persoEsc(r.porque) + '"' : '') + '>—</td>';
-  const col = r.pct >= 50 ? '#15803d' : r.pct >= 25 ? '#b45309' : '#dc2626';
-  const bruto = (o.src === 'woo' || o.src === 'ml') && !o.netoML;
-  const tip = 'Cobrado ' + PERSO_FMT_MONEY(o.monto) + ' − costo ' + PERSO_FMT_MONEY(r.costo) + ' = ' + PERSO_FMT_MONEY(r.gan) + '\n' + r.det.join('\n') +
-    (r.varios ? '\nPromedio de los productos de la operación' : '') + (bruto ? '\n⚠ El monto todavía no tiene descontada la comisión del cobro' : '') + '\nNo incluye caja, tinta ni publicidad';
-  return '<td style="text-align:right;white-space:nowrap;line-height:1.2" title="' + _persoEsc(tip) + '"><span style="font-weight:700;color:' + col + '">' + (bruto ? '≈ ' : '') + Math.round(r.pct) + '%</span>' +
-    '<div style="font-size:10.5px;color:var(--text3)">' + PERSO_FMT_MONEY(r.gan) + '</div></td>';
 }
 
 // ── Tabla ────────────────────────────────────────────────────────
@@ -31116,6 +31205,7 @@ function ctaSaveOp() {
 
 // ── Sincronización: Personalizadas WA + Mercado Libre ────────────
 async function ctaSyncAll(silent) {
+  setTimeout(_ctaRevBoton, 4000);   // v338
   if (_ctaState.syncing || !_ctaState.boot) return;
   _ctaState.syncing = true;
   let nuevos = 0;
@@ -31140,12 +31230,17 @@ async function ctaSyncAll(silent) {
 //   · Packs: "2 BLANCAS 01" o "KIT 2 BLANCAS" → BLANCA, 2 unidades por venta
 //   · "COLOR 009" no dice el color: se busca en el SKU o después de "interior" en el título
 // Devuelve { cat (null si no se reconoce), cant: unidades por venta }.
+// v338: se usa también para Mercado Libre. Antes ML buscaba en SKU + título juntos y
+// "MAGICA 131" con "Color Negro" en el título descontaba Interior NEGRO; y los packs, 1 sola unidad.
 function _ctaResolverProd(li) {
+  const exacto = _ctaState.catalogo.find(c => c.nombre === li.nombre);
+  if (exacto) return { cat: exacto, cant: 1 };       // ya elegido del catálogo: no se toca
   let sku = _ctaNormToken(li.sku), cant = 1;
   const pk = sku.match(/^(?:(?:kit|pack|combo|set)\s+)?([2-9]|1[0-2])\s*x?\s+([a-z].*)$/);
   if (pk) { cant = +pk[1]; sku = pk[2].replace(/^(blanca|magica|plastica|jarro|botella|mate|chopp?)s\b/, '$1'); }
   let cat = sku ? _ctaCatMatch({ nombre: '', sku }) : null;
   const tit = _ctaNormToken(li.nombre);
+  if (!cat && /\bcolor\b/.test(sku)) cat = _ctaColorAprendido(sku);
   if (!cat && (/\bcolor\b/.test(sku) || /\binterior\b/.test(tit))) {
     const donde = [sku, (tit.match(/\binterior\b(.{0,45})/) || [])[1] || ''];
     for (const txt of donde) {
@@ -31162,14 +31257,40 @@ function _ctaResolverProd(li) {
       if (hit.length > 1) break;                      // dos colores: no se adivina
     }
   }
-  if (!cat && !/\bcolor\b/.test(sku)) cat = _ctaCatMatch({ nombre: li.nombre || '', sku: '' });
+  if (!cat && !/\bcolor\b/.test(sku)) {
+    cat = _ctaCatMatch({ nombre: li.nombre || '', sku: '' });
+    // "Taza Mágica … Color Negro": es mágica, el color describe la taza (salvo que diga "interior")
+    if (cat && /^interior\b/.test(_ctaNormToken(cat.nombre)) && !/\binterior\b/.test(tit)) {
+      let largo = 0;
+      _ctaState.catalogo.forEach(c => {
+        if (/^interior\b/.test(_ctaNormToken(c.nombre))) return;
+        (c.match && c.match.length ? c.match : [c.nombre]).forEach(m => {
+          const mm = _ctaNormToken(m);
+          if (mm.length > largo && (' ' + tit + ' ').includes(' ' + mm + ' ')) { cat = c; largo = mm.length; }
+        });
+      });
+    }
+  }
   return { cat, cant };
+}
+// v338: "COLOR AZUL 05" no dice qué azul es. Si alguna vez lo corregiste a mano en 🛒, se usa ese.
+function _ctaColorAprendido(sku) {
+  let cat = null, ts = -1;
+  Object.values(_ctaState.chunks).forEach(ch => (ch || []).forEach(o => {
+    if (!o || !o.manualEdit || (o.ts || 0) <= ts) return;
+    (o.items || []).forEach(it => {
+      if (!it.sku || _ctaNormToken(it.sku) !== sku) return;
+      const c = _ctaState.catalogo.find(x => x.nombre === it.nombre);
+      if (c) { cat = c; ts = o.ts || 0; }
+    });
+  }));
+  return cat;
 }
 function _ctaItemsWeb(lista) {
   return (lista || []).map(li => {
     const r = _ctaResolverProd(li), q = (Number(li.cant) || 1);
     if (!r.cat) return { nombre: li.nombre || 'Producto web', cant: q, unit: Number(li.unit) || 0, sku: li.sku || '' };
-    return { nombre: r.cat.nombre, cant: q * r.cant, unit: Math.round((Number(li.unit) || 0) / r.cant * 100) / 100, sku: li.sku || '' };
+    return { nombre: r.cat.nombre, cant: q * r.cant, unit: Math.round((Number(li.unit) || 0) / r.cant * 100) / 100, sku: li.sku || '', titulo: li.nombre || '' };
   });
 }
 
@@ -31206,9 +31327,16 @@ async function ctaSyncWoo() {
     }
     const dstr = n.dateCreated || n.received;
     if (!dstr) continue;
-    const d = new Date(dstr);
+    // v338: WooCommerce manda la hora en GMT sin la "Z": después de las 21 h la venta caía en el día siguiente
+    const d = new Date(/(Z|[+-]\d\d:?\d\d)$/i.test(dstr) ? dstr : dstr + 'Z');
     if (isNaN(d) || d.getTime() < CTA_WOO_DESDE_TS) continue;
     const ym = _ctaLocalDate(d).slice(0, 7);
+    // la que ya se había asentado en el mes siguiente por esa hora no se duplica
+    const ymViejo = _ctaLocalDate(new Date(d.getTime() + 3 * 3600000)).slice(0, 7);
+    if (ymViejo !== ym) {
+      if (!_ctaState.loaded.has(ymViejo) && _ctaState.months.includes(ymViejo)) { try { await _ctaFetchChunk(ymViejo); } catch (e) { continue; } }
+      if ((_ctaState.chunks[ymViejo] || []).some(x => x.id === 'woo_' + n.orderId)) continue;
+    }
     if (!porMes.has(ym)) porMes.set(ym, []);
     porMes.get(ym).push({ n, d });
   }
@@ -31228,6 +31356,7 @@ async function ctaSyncWoo() {
         if (ex && !ex.manualEdit && !(ex.items || []).length && (n.items || []).length) {
           ex.items = _ctaItemsWeb(n.items); _ctaAplicarStock(ex, 1); ctaMarkDirty(ym); nuevos++;
         }
+        if (ex && !ex.provincia && n.provincia) { ex.provincia = n.provincia; ctaMarkDirty(ym); nuevos++; }   // v338
         continue;
       }
       const envio = Number(n.shippingTotal) || 0;
@@ -31239,7 +31368,8 @@ async function ctaSyncWoo() {
         id, ts: d.getTime(), fecha: _ctaLocalDate(d),
         tipo: 'ingreso', origen: 'Tienda Web', categoria: 'ventas',
         detalle: 'Venta ' + prod,
-        cliente: n.customer || '', telefono: n.phone || '', provincia: '',
+        cliente: n.customer || '', telefono: n.phone || '', provincia: n.provincia || '',   // v338
+        pago: n.paymentDisplay && n.paymentDisplay !== '—' ? n.paymentDisplay : '',
         items: _ctaItemsWeb(n.items), envio: 0, envioInfo: envio,   // v337: con sus productos
         monto: monto,
         estado: 'a_realizar',          // v180: llega como "A realizar"
@@ -31261,13 +31391,22 @@ async function ctaSyncWoo() {
 }
 
 // v179: intenta traer el neto real de Mercado Pago para las ventas Woo
+const _ctaWooSinProv = new Set();
+// ¿Le falta el neto? Cambiarle el estado no lo impide; haber escrito otro monto a mano, sí.
+function _ctaWooFaltaNeto(o) {
+  if (o.netoML) return false;
+  if (!o.manualEdit) return true;
+  return (o.fecha || '') >= '2026-12-15' && Math.abs(_ctaPrecioVenta(o) - (Number(o.monto) || 0)) < 1;
+}
 async function ctaEnrichWooNet() {
-  const pend = [];
+  let pend = [];
   Object.values(_ctaState.chunks).forEach(ch => (ch || []).forEach(o => {
-    // v337: las que editaste a mano no se pisan (y antes, al juntarse más de 15, frenaban a las nuevas)
-    if (o.src === 'woo' && !o.netoML && !o.manualEdit && o.id) pend.push(o);
+    if (!o || o.src !== 'woo' || !/^woo_\d+$/.test(o.id || '')) return;
+    // v338: además del neto, completa la provincia que falte (una vez por sesión si el pedido no la tiene)
+    if (_ctaWooFaltaNeto(o) || (!o.provincia && !_ctaWooSinProv.has(o.id))) pend.push(o);
   }));
-  if (!pend.length || pend.length > 15) return;
+  if (!pend.length) return;
+  pend = pend.sort((x, y) => (y.ts || 0) - (x.ts || 0)).slice(0, 15);
   const ids = pend.map(o => o.id.replace('woo_', ''));
   try {
     const r = await fetch(WORKER + '/api/woo/mp-net?user=' + userId, {
@@ -31281,14 +31420,22 @@ async function ctaEnrichWooNet() {
       pend.forEach(o => {
         const data = d.result[o.id.replace('woo_', '')];
         if (data && !data.error) {
-          if (data.neto) { o.monto = data.neto; o.netoML = true; }
-          if (data.envio != null) { o.envioInfo = data.envio; }
-          _ctaState.dirty.add(o.fecha.slice(0, 7)); cambios = true;
+          let chg = false;
+          if (!o.provincia) { if (data.provincia) { o.provincia = data.provincia; chg = true; } else _ctaWooSinProv.add(o.id); }
+          if (data.neto && _ctaWooFaltaNeto(o)) {
+            // v338: el neto de Mercado Pago incluye el envío que pagó el comprador; el monto de la cuenta no
+            const n = Math.round((data.neto - (Number(data.envio) || 0)) * 100) / 100;
+            if (n > 0) { o.monto = n; o.netoML = true; chg = true; }
+            if (data.envio != null) o.envioInfo = data.envio;
+          }
+          if (!chg) return;
+          const f = _ctaFind(o.id);
+          _ctaState.dirty.add(f ? f.ym : o.fecha.slice(0, 7)); cambios = true;
         }
       });
       // v224: mismo criterio que el enrich de ML — guardar por debounce para
       // no chocar con un flush en curso.
-      if (cambios) { clearTimeout(_ctaSaveTimer); _ctaSaveTimer = setTimeout(ctaFlushDirty, 500); }
+      if (cambios) { clearTimeout(_ctaSaveTimer); _ctaSaveTimer = setTimeout(ctaFlushDirty, 500); ctaRenderAll(); }
     }
   } catch (e) { /* el endpoint puede no existir aún */ }
 }
@@ -31367,6 +31514,7 @@ async function ctaSyncWA() {
         estado: (p.estado && p.estado !== 'disenando') ? _mapPersoEstado(p.estado) : 'disenando'
       });
       if (_ctaAplicarStock(chunk[chunk.length - 1], 1)) _ctaPersistCatalogo();
+      else if (typeof showToast === 'function') showToast('⚠ Pedido ' + p.code + ': no reconocí el producto «' + (p.producto || 'vacío') + '». Elegilo en 🛒 para que descuente stock', 'warn');   // v338
       ctaMarkDirty(ym); nuevos++;
     } else if (!op.manualEdit) {
       // El pedido se editó en Personalizadas WA → reflejar acá
@@ -31392,6 +31540,7 @@ async function ctaSyncML() {
   if (typeof allOrders === 'undefined' || !Array.isArray(allOrders) || !allOrders.length) return 0;
   let nuevos = 0;
   // v182: detectar órdenes canceladas que YA están en la cuenta para marcarlas
+  let sinProdML = 0;   // v338
   const canceladasIds = new Set(), mesesCanc = new Set();
   for (const o of allOrders) {
     if (o && o.id && String(o.status || '').toLowerCase() === 'cancelled') {
@@ -31448,6 +31597,7 @@ async function ctaSyncML() {
         unit: Number(oi.unit_price) || 0,
         sku: (oi.item && oi.item.seller_sku) || ''
       }));
+      const itemsCat = _ctaItemsWeb(items);   // v338: producto del catálogo y unidades reales (packs)
       const buyer = o.buyer || {};
       const provincia = (o.shipping && o.shipping.provincia) || '';
       const titulo = items[0] ? String(items[0].nombre).slice(0, 70) : '';
@@ -31461,7 +31611,7 @@ async function ctaSyncML() {
           || [buyer.billing_info && buyer.billing_info.first_name, buyer.billing_info && buyer.billing_info.last_name].filter(Boolean).join(' ')
           || buyer.nickname || '',
         telefono: '', provincia, thumb,
-        items, envio: 0,
+        items: itemsCat, envio: 0,
         monto: Number(o.paid_amount) || Number(o.total_amount) || 0,
         // v224: entra en rojo "A realizar" (como las de la web). Es un estado
         // guardado → se ve rojo también en la otra PC aunque allá no estén
@@ -31472,9 +31622,11 @@ async function ctaSyncML() {
       });
       ids.add(id); ctaMarkDirty(ym); nuevos++;
       if (_ctaAplicarStock(chunk[chunk.length - 1], 1)) _ctaCatDirty = true;
+      if (itemsCat.some(it => !_ctaCatMatch(it))) sinProdML++;
     }
   }
   if (_ctaCatDirty) { _ctaPersistCatalogo(); _ctaCatDirty = false; }
+  if (sinProdML && typeof showToast === 'function') showToast('⚠ ' + sinProdML + ' venta(s) de ML con un producto que no reconocí: no descuentan stock hasta que lo elijas. Tocá 🔎 Revisar stock', 'warn');
   _ctaMLSynced = true;
   // v175: enriquecer las ventas ML con neto real (MP) apenas entran.
   // v224: se llama SIEMPRE, no solo cuando hay nuevas — si un intento anterior
@@ -32151,7 +32303,7 @@ function _ctaSelectedOps() {
 }
 function ctaBulkEstado(estado) {
   _ctaSelectedOps().forEach(({ op, ym }) => {
-    if (op.tipo === 'ingreso' && op.src !== 'ml') { op.estado = estado; op.manualEdit = true; _ctaState.dirty.add(ym); }
+    if (op.tipo === 'ingreso' && op.src !== 'ml') { _ctaPonerEstado(op, estado); _ctaState.dirty.add(ym); }
   });
   ctaFlushDirty(); ctaRenderAll();
 }
@@ -32308,11 +32460,18 @@ function ctaSetRowColor(id, hex) {
 }
 
 // ── Estado de la operación (tiñe la fila) ────────────────────────
+// v338: pasar a ❌ Cancelada devuelve el stock; sacarla de Cancelada lo vuelve a descontar
+function _ctaPonerEstado(op, estado) {
+  const antes = op.estado === 'cancelada', ahora = estado === 'cancelada';
+  if (ahora && !antes) _ctaAplicarStock(op, -1);
+  op.estado = estado; op.manualEdit = true;
+  if (antes && !ahora) _ctaAplicarStock(op, 1);
+  if (antes !== ahora && typeof ctaRenderStockAlerts === 'function') setTimeout(ctaRenderStockAlerts, 0);
+}
 function ctaSetEstado(id, estado) {
   const found = _ctaFind(id);
   if (!found) return;
-  found.op.estado = estado;
-  found.op.manualEdit = true;
+  _ctaPonerEstado(found.op, estado);
   ctaMarkDirty(found.ym);
   // v225: el <select> ya cambió su valor; re-render diferido para que no se
   // sienta el "salto". Si el foco ya salió, ctaRenderTable corre normal.
@@ -32588,6 +32747,9 @@ function _ctaCatMatch(it) {
   // 1) match exacto por nombre (operaciones manuales eligen del catálogo)
   let cat = _ctaState.catalogo.find(c => c.nombre === it.nombre);
   if (cat) return cat;
+  // v338: "Interior CELESTE" sigue siendo "Interior CELESTE 0.103.198" (se le agregó el código de color)
+  const k = _ctaNormToken(it.nombre), pre = k.length > 3 ? _ctaState.catalogo.filter(c => _ctaNormToken(c.nombre).startsWith(k + ' ')) : [];
+  if (pre.length === 1) return pre[0];
   // 2) por SKU o título: busca el matcher del catálogo como prefijo/keyword
   const hay = _ctaNormToken((it.sku || '') + ' ' + (it.nombre || ''));
   if (!hay) return null;
@@ -32614,7 +32776,7 @@ function _ctaAplicarStock(op, signo) {
   // Las anteriores ya están contabilizadas en tu Excel y se ignoran.
   if (signo > 0) {
     if (op._stockApplied) return false;        // ya aplicada
-    if (op.cancelada) return false;            // v320: una venta cancelada nunca descuenta stock
+    if (op.cancelada || op.estado === 'cancelada') return false;   // v338: el estado ❌ Cancelada tampoco descuenta · v320: una venta cancelada nunca descuenta stock
     if ((op.fecha || '') < CTA_STOCK_DESDE) { op._stockApplied = true; return false; } // pre-corte: marcar como contabilizada SIN tocar stock
     const ch = ctaAplicarStockOp(op, 1);
     if (ch) op._stockApplied = true;
@@ -32783,6 +32945,91 @@ async function ctaSaveStock() {
     console.error('[cta stock]', e);
     if (st) st.textContent = '⚠ ' + e.message;
   }
+}
+
+// ── v338 · 🔎 REVISAR STOCK ─────────────────────────────────────────────────
+// Ventas desde el corte que no descontaron, o que descontaron otro producto o cantidad.
+// No cambia nada hasta que tocás «Corregir»: ahí devuelve lo mal descontado y descuenta lo correcto.
+function _ctaRevLista() {
+  const corregir = [], aMano = [];
+  Object.keys(_ctaState.chunks).forEach(ym => (_ctaState.chunks[ym] || []).forEach(o => {
+    if (!o || o.tipo !== 'ingreso' || (o.fecha || '') < CTA_STOCK_DESDE || o.cancelada || o.estado === 'cancelada') return;
+    const its = o.items || [];
+    if (!its.length) {
+      // sin productos: se propone según el título, solo en ventas de la web o WhatsApp
+      const r = o.src === 'woo' || o.src === 'wa' ? _ctaResolverProd({ nombre: o.detalle || '', sku: '' }) : { cat: null };
+      if (r.cat) corregir.push({ o, ym, de: 'nada', a: '1 ' + r.cat.nombre, items: [{ nombre: r.cat.nombre, cant: 1, unit: 0, titulo: o.detalle || '' }] });
+      else aMano.push({ o, ym, que: 'sin producto cargado' });
+      return;
+    }
+    let cambia = false; const de = [], a = [], sin = [];
+    const items = its.map(it => {
+      const hoy = _ctaCatMatch(it), q = Number(it.cant) || 0, r = _ctaResolverProd(it);
+      const exacto = _ctaState.catalogo.some(c => c.nombre === it.nombre);
+      if (exacto || !r.cat || (hoy && hoy.id === r.cat.id && r.cant === 1 && o._stockApplied)) {
+        if (!hoy) sin.push(it.nombre || '(vacío)');
+        return it;
+      }
+      if (hoy && hoy.id === r.cat.id && r.cant === 1) return it;
+      cambia = true;
+      de.push(hoy && o._stockApplied ? q + ' ' + hoy.nombre : 'nada'); a.push(q * r.cant + ' ' + r.cat.nombre);
+      return Object.assign({}, it, { nombre: r.cat.nombre, cant: q * r.cant, unit: Math.round((Number(it.unit) || 0) / r.cant * 100) / 100, titulo: it.titulo || it.nombre || '' });
+    });
+    if (cambia) corregir.push({ o, ym, de: de.join(' + '), a: a.join(' + '), items });
+    if (sin.length) aMano.push({ o, ym, que: 'no reconozco: ' + sin.join(', ') });
+  }));
+  const ord = (x, y) => (y.o.ts || 0) - (x.o.ts || 0);
+  return { corregir: corregir.sort(ord), aMano: aMano.sort(ord) };
+}
+function _ctaRevBoton() {
+  const b = document.getElementById('cta-rev-btn');
+  if (!b || !_ctaState.boot) return;
+  const r = _ctaRevLista(), n = r.corregir.length + r.aMano.length;
+  b.textContent = '🔎 Revisar stock' + (n ? ' (' + n + ')' : ' ✓');
+}
+let _ctaRev = null;
+async function ctaRevisarStock() {
+  _ctaState.rango = 'todo'; await ctaLoadRange();      // todos los meses, no solo el que se ve
+  _ctaRev = _ctaRevLista();
+  let m = document.getElementById('cta-rev-modal');
+  if (!m) { m = document.createElement('div'); m.id = 'cta-rev-modal'; m.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:1000;display:flex;align-items:center;justify-content:center'; (document.getElementById('section-cta') || document.body).appendChild(m); }
+  const f = o => String(o.fecha || '').split('-').reverse().join('/'), E = _persoEsc, neto = {};
+  _ctaRev.corregir.forEach(x => {
+    (x.o._stockApplied ? x.o.items || [] : []).forEach(i => { const c = _ctaCatMatch(i); if (c) neto[c.nombre] = (neto[c.nombre] || 0) + (Number(i.cant) || 0); });
+    x.items.forEach(i => { const c = _ctaCatMatch(i); if (c) neto[c.nombre] = (neto[c.nombre] || 0) - (Number(i.cant) || 0); });
+  });
+  const res = Object.entries(neto).filter(([, v]) => v).map(([n, v]) => '<b>' + E(n) + '</b> ' + (v > 0 ? '+' : '−') + Math.abs(v)).join(' · ');
+  const td = 'padding:6px 8px;border-bottom:1px solid var(--border);vertical-align:top';
+  m.innerHTML = '<div class="card" style="max-width:980px;width:96%;margin:0;max-height:90vh;overflow:auto">' +
+    '<div style="display:flex;align-items:center;gap:10px;margin-bottom:8px"><div class="card-title" style="margin:0">🔎 Revisar stock</div><button class="btn btn-ghost btn-sm" style="margin-left:auto" onclick="document.getElementById(\'cta-rev-modal\').remove()">Cerrar</button></div>' +
+    (_ctaRev.corregir.length ?
+      '<div style="font-size:12.5px;margin-bottom:8px">' + _ctaRev.corregir.length + ' venta(s) descontaron otro producto, otra cantidad o nada. Destildá las que no quieras tocar.<br><span style="color:var(--text3)">Si después de esas ventas ya ajustaste ese stock contando las tazas, destildalas: se corregiría dos veces.</span></div>' +
+      (res ? '<div style="font-size:12px;background:var(--bg3);border-radius:8px;padding:8px 10px;margin-bottom:8px">Si corregís todas, el stock cambia así: ' + res + '</div>' : '') +
+      '<table style="width:100%;font-size:12px;border-collapse:collapse"><thead><tr><th style="width:28px"><input type="checkbox" checked onchange="document.querySelectorAll(\'.cta-rev-ck\').forEach(c=>c.checked=this.checked)"></th><th style="text-align:left">Fecha</th><th style="text-align:left">Venta</th><th style="text-align:left">Descontó</th><th style="text-align:left">Corresponde</th></tr></thead><tbody>' +
+      _ctaRev.corregir.map((x, i) => '<tr><td style="' + td + '"><input type="checkbox" class="cta-rev-ck" data-i="' + i + '" checked></td><td style="' + td + ';white-space:nowrap">' + f(x.o) + '</td><td style="' + td + '">' + E(x.o.detalle || x.o.id) + '<div style="font-size:10.5px;color:var(--text3)">' + E((x.o.items || []).map(i => i.sku).filter(Boolean).join(' · ')) + '</div></td><td style="' + td + ';color:#dc2626">' + E(x.de) + '</td><td style="' + td + ';color:#15803d;font-weight:700">' + E(x.a) + '</td></tr>').join('') +
+      '</tbody></table><div style="display:flex;justify-content:flex-end;margin:12px 0"><button class="btn btn-sm" style="background:var(--accent);color:#fff" onclick="ctaRevAplicar(this)">✓ Corregir las tildadas</button></div>' : '<div style="font-size:13px;padding:10px 0">✅ No hay ventas mal descontadas.</div>') +
+    (_ctaRev.aMano.length ? '<div style="font-weight:700;font-size:13px;margin:10px 0 4px">Para elegir a mano (' + _ctaRev.aMano.length + ')</div><div style="font-size:11.5px;color:var(--text3);margin-bottom:6px">Buscalas en la tabla y elegí el producto en 🛒. Si no eran tazas, dejalas así.</div>' +
+      _ctaRev.aMano.map(x => '<div style="font-size:12px;padding:5px 0;border-bottom:1px solid var(--border)">' + f(x.o) + ' · ' + E(x.o.detalle || x.o.id) + ' <span style="color:#b45309">— ' + E(x.que) + '</span></div>').join('') : '') + '</div>';
+}
+async function ctaRevAplicar(btn) {
+  const sel = [...document.querySelectorAll('.cta-rev-ck:checked')].map(c => _ctaRev.corregir[+c.dataset.i]).filter(Boolean);
+  if (!sel.length) return;
+  btn.disabled = true; btn.textContent = 'Corrigiendo…';
+  undoSnapshot('corregir stock');
+  let n = 0;
+  sel.forEach(x => {
+    const f = _ctaFind(x.o.id);               // pudo refrescarse desde la nube con la ventana abierta
+    if (!f || JSON.stringify(f.op.items || []) !== JSON.stringify(x.o.items || [])) return;
+    _ctaAplicarStock(f.op, -1);
+    f.op.items = x.items;
+    _ctaAplicarStock(f.op, 1);
+    _ctaState.dirty.add(f.ym); n++;
+  });
+  clearTimeout(_ctaSaveTimer); await ctaFlushDirty();
+  const ok = !_ctaState.dirty.size;
+  ctaRenderAll(); _ctaRevBoton();
+  if (typeof showToast === 'function') showToast(ok ? '✓ ' + n + ' venta(s) corregidas y stock guardado en la nube' : '⚠ Corregido en pantalla; falta guardarlo en la nube, se reintenta solo', ok ? 'success' : 'warn');
+  await ctaRevisarStock();
 }
 
 function ctaCloseStock() { document.getElementById('cta-stock-modal').style.display = 'none'; }
