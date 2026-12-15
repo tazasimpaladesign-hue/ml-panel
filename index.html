@@ -1031,7 +1031,7 @@ input::placeholder,textarea::placeholder{color:#6b7280}
 <nav id="sidebar">
   <div class="sb-logo">
     <div class="sb-icon">ML</div>
-    <div><div class="sb-title">Panel Maestro Pro</div><div class="sb-ver">v335 · Argentina </div></div>
+    <div><div class="sb-title">Panel Maestro Pro</div><div class="sb-ver">v336 · Argentina </div></div>
   </div>
   <a class="sb-store" href="#dashboard" onclick="showSection('dashboard');return false;">
     <div><div class="sb-store-name" id="sb-store">Tu Tienda</div><div class="sb-store-sub"><div class="online-dot"></div>Conectado</div></div>
@@ -5205,7 +5205,7 @@ input::placeholder,textarea::placeholder{color:#6b7280}
         <button class="btn btn-ghost btn-sm" style="margin-left:auto" onclick="ctaStockAddRow()">➕ Producto</button>
       </div>
       <div style="font-size:11px;color:var(--text3);margin-bottom:10px">
-        El stock se descuenta solo con cada venta (ML/WA/manual) y se suma con los egresos de insumos. Configurá el <b>mínimo</b> y la <b>compra sugerida</b> para recibir alertas arriba.
+        El stock se descuenta solo con cada venta (ML/WA/manual) y se suma con los egresos de categoría <b>Insumos</b> que tengan el producto cargado. Configurá el <b>mínimo</b> y la <b>compra sugerida</b> para recibir alertas arriba.
       </div>
       <datalist id="cta-emoji-list"><option value="☕"><option value="🍵"><option value="🧉"><option value="🍺"><option value="🏺"><option value="🎨"><option value="🎁"><option value="📦"><option value="🥤"><option value="🍶"><option value="⚽"><option value="🐟"><option value="🎣"><option value="🏕️"><option value="💧"><option value="🔥"><option value="⭐"><option value="🖼️"></datalist>
       <div class="tw" style="max-height:52vh;overflow:auto">
@@ -7717,6 +7717,8 @@ function _ctaGuardarUrgente(){
       clearTimeout(_ctaSaveTimer);
       ctaFlushDirty();   // dispara el guardado ya
     }
+    // v336: catálogo (precios, mínimos) con guardado pendiente
+    if(typeof _ctaCatTimer !== 'undefined' && _ctaCatTimer && _ctaCatCambios().length) _ctaGuardarCatalogo().catch(function(){});
   }catch(e){}
 }
 document.addEventListener('visibilitychange', function(){
@@ -29138,6 +29140,98 @@ const CTA_WOO_DESDE_TS = new Date('2026-06-18T00:00:00').getTime();
 const CTA_STOCK_DESDE = '2026-06-21';
 let _ctaCatDirty = false;
 
+// ═══════════════════════════════════════════════════════════════════════════
+// v336 · EL STOCK LO MUEVE EL WORKER (v162+)
+// Esta PC ya NO sube comprado/vendido: los suma en pantalla para verlos al toque
+// y, al guardar la operación, el worker hace la cuenta sobre el catálogo de la
+// nube y devuelve el valor definitivo. Así ninguna PC puede pisar el stock de otra.
+// ═══════════════════════════════════════════════════════════════════════════
+let _ctaWorkerViejo = false;         // worker anterior a v162: no se toca stock
+let _ctaCatBase = new Map();         // id → producto tal cual está en la nube (sin stock)
+let _ctaCatElim = new Set();         // ids borrados acá y todavía no confirmados
+
+function _ctaChequearWorker(d) {
+  const viejo = !(d && d.stockV >= 2);
+  if (viejo && !_ctaWorkerViejo && typeof showToast === 'function') {
+    showToast('⚠ El worker desplegado es anterior a v162: el stock de Cuenta Impala no se va a mover hasta que lo actualices', 'error');
+  }
+  _ctaWorkerViejo = viejo;
+}
+function _ctaCatHuella(c) {
+  const x = Object.assign({}, c);
+  delete x.comprado; delete x.vendido; delete x.stock;
+  return JSON.stringify(x);
+}
+// Toma el catálogo de la nube sin perder lo que esta PC editó y no subió (precios,
+// mínimos…). conStock=false → hay operaciones sin subir: se deja el stock en pantalla.
+function _ctaAdoptarCatalogo(nube, conStock) {
+  if (!Array.isArray(nube)) return;
+  const local = new Map((_ctaState.catalogo || []).map(c => [c.id, c]));
+  const enNube = new Set(nube.map(c => c.id));
+  const out = [];
+  nube.forEach(srv => {
+    if (_ctaCatElim.has(srv.id)) return;
+    const mio = local.get(srv.id);
+    const base = _ctaCatBase.get(srv.id);
+    const editado = mio && base !== undefined && _ctaCatHuella(mio) !== base;
+    const c = Object.assign({}, editado ? mio : srv);
+    const st = (mio && conStock === false) ? mio : srv;
+    c.comprado = Number(st.comprado) || 0; c.vendido = Number(st.vendido) || 0;
+    c.stock = c.comprado - c.vendido;
+    out.push(c);
+  });
+  // productos creados acá que todavía no llegaron a la nube
+  (_ctaState.catalogo || []).forEach(c => { if (!enNube.has(c.id) && !_ctaCatBase.has(c.id)) out.push(c); });
+  _ctaState.catalogo = out;
+  _ctaCatBase = new Map(nube.map(c => [c.id, _ctaCatHuella(c)]));
+}
+function _ctaCatCambios() {
+  return (_ctaState.catalogo || []).filter(c => c && c.id && _ctaCatBase.get(c.id) !== _ctaCatHuella(c));
+}
+// Sube SOLO los productos tocados. extra: { stock, orden } (ventana de Stock)
+let _ctaCatGuardando = false;
+async function _ctaGuardarCatalogo(extra) {
+  clearTimeout(_ctaCatTimer); _ctaCatTimer = null;
+  // de a uno: no cruzarse con un guardado de operaciones en curso
+  for (let i = 0; (_ctaState.saving || _ctaCatGuardando) && i < 150; i++) await new Promise(r => setTimeout(r, 200));
+  _ctaCatGuardando = true;
+  try { return await _ctaPutCatalogo(extra); }
+  finally { _ctaCatGuardando = false; }
+}
+async function _ctaPutCatalogo(extra) {
+  const body = Object.assign({ v: 2, cambios: _ctaCatCambios(), eliminados: [..._ctaCatElim] }, extra || {});
+  const r = await fetch(WORKER + '/api/cta/catalogo', {
+    method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+  });
+  const d = await r.json();
+  if (!d.ok) throw new Error(/falta catalogo/.test(d.error || '') ? 'actualizá el worker a v162' : (d.error || 'error'));
+  body.eliminados.forEach(id => _ctaCatElim.delete(id));
+  // lo enviado ya está en la nube: pasa a ser la base (lo que se haya editado
+  // mientras viajaba sigue figurando como cambio y sube en el próximo guardado)
+  body.cambios.forEach(c => { if (!_ctaCatBase.has(c.id)) _ctaCatBase.set(c.id, ''); });
+  _ctaAdoptarCatalogo(d.catalogo, !_ctaState.dirty.size && !_ctaState.saving);
+  if (d.ver) _ctaState.cloudVer = d.ver;
+  return d;
+}
+// Id nuevo que no choque con otro producto
+function _ctaIdProducto(nombre, usados) {
+  const base = _ctaNormToken(nombre).replace(/ /g, '_') || 'prod';
+  let id = base, n = 2;
+  while (usados.has(id)) id = base + '_' + (n++);
+  usados.add(id);
+  return id;
+}
+// Operaciones que nunca movieron stock porque su producto no se reconocía y ahora
+// sí: se marcan para subir y el worker las cuenta.
+function _ctaMarcarPendientesStock() {
+  if (_ctaWorkerViejo) return 0;
+  let n = 0;
+  Object.keys(_ctaState.chunks).forEach(ym => (_ctaState.chunks[ym] || []).forEach(op => {
+    if (!op._stockApplied && _ctaAplicarStock(op, 1)) { ctaMarkDirty(ym); n++; }
+  }));
+  return n;
+}
+
 function _ctaYmNow() { return _ctaLocalDate(new Date()).slice(0, 7); }
 // v169: fecha local YYYY-MM-DD (sin corrimiento de zona horaria como toISOString)
 function _ctaLocalDate(d) {
@@ -29169,7 +29263,8 @@ async function ctaInit() {
       if (!d.ok) throw new Error(d.error || 'bootstrap falló');
       _ctaState.months = d.months || [];
       _ctaState.resumen = d.resumen || {};
-      _ctaState.catalogo = d.catalogo || [];
+      _ctaChequearWorker(d);
+      _ctaAdoptarCatalogo(d.catalogo || []);
       _ctaState.boot = true;
       // v167: traer config sincronizada (orígenes + mensajes WhatsApp) del KV
       try {
@@ -29350,6 +29445,7 @@ function _ctaHuella(o) {
   try {
     const c = Object.assign({}, o);
     delete c.upd;
+    delete c._stk; delete c._stockApplied;   // v336: los administra el worker
     return JSON.stringify(c);
   } catch (e) { return String(Math.random()); }
 }
@@ -29398,7 +29494,7 @@ function ctaMarkDirty(ym) {
 // Ahora mandamos solo lo que cambió + lo que borré, y el Worker lo fusiona
 // operación por operación contra lo que ya hay en la nube.
 async function ctaFlushDirty() {
-  if (_ctaState.saving) {
+  if (_ctaState.saving || _ctaCatGuardando) {
     // v224: hay un guardado en curso → reintentar en 1.5s en vez de perder el turno
     clearTimeout(_ctaSaveTimer);
     _ctaSaveTimer = setTimeout(ctaFlushDirty, 1500);
@@ -29409,6 +29505,7 @@ async function ctaFlushDirty() {
   const dirty = [..._ctaState.dirty]; _ctaState.dirty.clear();
   _ctaStatus('💾 Guardando…');
   const now = Date.now();
+  let catNube = null; const movs = [];   // v336: stock definitivo que devuelve el worker
   try {
     for (const ym of dirty) {
       const ops  = _ctaState.chunks[ym] || [];
@@ -29447,6 +29544,11 @@ async function ctaFlushDirty() {
         d.ops.forEach(srv => {
           const mine = localBy.get(srv.id);
           if (!mine) { arr.push(srv); return; }
+          // v336: qué se contó en el stock lo dice siempre la nube
+          if (d.stockV >= 2) {
+            if (srv._stk) mine._stk = srv._stk; else delete mine._stk;
+            if (srv._stockApplied) mine._stockApplied = true; else delete mine._stockApplied;
+          }
           if ((Number(srv.upd) || 0) > (Number(mine.upd) || 0)) {
             for (const k of Object.keys(mine)) delete mine[k];
             Object.assign(mine, srv);
@@ -29462,6 +29564,16 @@ async function ctaFlushDirty() {
       }
       if (d.resumen) _ctaState.resumen[ym] = d.resumen;
       if (d.ver) _ctaState.cloudVer = d.ver;   // v236: mi guardado ES la última versión
+      _ctaChequearWorker(d);
+      if (Array.isArray(d.catalogo)) catNube = d.catalogo;
+      if (Array.isArray(d.movs)) movs.push(...d.movs);
+    }
+    if (catNube) _ctaAdoptarCatalogo(catNube, !_ctaState.dirty.size);
+    // Confirmación visible: las compras ya están sumadas en la nube
+    const compras = movs.filter(m => m.campo === 'comprado');
+    if (compras.length && typeof showToast === 'function') {
+      showToast('📦 Stock guardado en la nube · ' + compras.slice(0, 4).map(m => m.nombre + ': comprado ' + m.de + ' → ' + m.a).join(' · ')
+        + (compras.length > 4 ? ' · y ' + (compras.length - 4) + ' más' : ''), 'success');
     }
     _ctaStatus('✓ Guardado ' + new Date().toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' }));
     ctaRenderAll();
@@ -29510,8 +29622,9 @@ async function ctaRefreshCloud(force) {
       if (db.ok) {
         _ctaState.months  = db.months || _ctaState.months;
         _ctaState.resumen = db.resumen || _ctaState.resumen;
-        // el catálogo solo se pisa si no tengo cambios de stock sin guardar
-        if (!_ctaCatDirty && Array.isArray(db.catalogo)) _ctaState.catalogo = db.catalogo;
+        // v336: se toma el de la nube conservando lo que esta PC editó y no subió
+        _ctaChequearWorker(db);
+        _ctaAdoptarCatalogo(db.catalogo, !_ctaState.dirty.size);
       }
     } catch (e) {}
     // meses ya cargados en esta PC
@@ -30691,7 +30804,6 @@ function _ctaManualTs(fecha, editId) {
 }
 
 function ctaSaveOp() {
-  undoSnapshot('guardar operación');
   const get = i => document.getElementById('cta-f-' + i).value;
   const fecha = get('fecha');
   const monto = parseFloat(get('monto')) || 0;
@@ -30704,6 +30816,10 @@ function ctaSaveOp() {
     const unit = parseFloat(d.querySelector('.ci-unit').value) || 0;
     if (nombre && cant > 0) items.push({ nombre, cant, unit });
   });
+  // v336: solo los egresos de Insumos suman stock. Avisar antes, no después.
+  if (tipo === 'egreso' && items.length && get('categoria') !== 'insumos' &&
+      !confirm('⚠ Cargaste productos, pero la categoría no es "Insumos": esta operación NO va a sumar stock.\n\n¿Guardar igual?')) return;
+  undoSnapshot('guardar operación');
   const ym = fecha.slice(0, 7);
   const prevFound = _ctaState.editId ? _ctaFind(_ctaState.editId) : null;
   const prev = prevFound ? prevFound.op : null;
@@ -30739,11 +30855,13 @@ function ctaSaveOp() {
   if (prev && prev._stockApplied) { _ctaAplicarStock(prev, -1); }
   _ctaEnsureChunk(ym).push(op);
   // descontar/sumar stock por la operación (venta resta, insumo suma)
-  if (_ctaAplicarStock(op, 1)) _ctaPersistCatalogo();
-  else _ctaPersistCatalogo();
+  _ctaAplicarStock(op, 1);
   ctaMarkDirty(ym);
   ctaCloseOp();
   ctaRenderAll();
+  // v336: una compra con productos se sube ya (sin esperar los 15 s) y el worker
+  // responde con el stock definitivo, que se confirma en un aviso.
+  if (tipo === 'egreso' && op.items.length) { clearTimeout(_ctaSaveTimer); ctaFlushDirty(); }
 }
 
 // ── Sincronización: Personalizadas WA + Mercado Libre ────────────
@@ -30757,11 +30875,7 @@ async function ctaSyncAll(silent) {
     nuevos += await ctaSyncWoo();
     // v181: aplicar al stock las operaciones nuevas (las que aún no se aplicaron)
     if (nuevos > 0) {
-      let chg = false;
-      Object.values(_ctaState.chunks).forEach(ch => (ch || []).forEach(op => {
-        if (!op._stockApplied) { if (_ctaAplicarStock(op, 1)) chg = true; }
-      }));
-      if (chg) _ctaPersistCatalogo();
+      _ctaMarcarPendientesStock();   // v336: las cuenta el worker al subirlas
     }
     if (!silent || nuevos > 0) {
       if (typeof showToast === 'function' && nuevos > 0) showToast('💼 ' + nuevos + ' venta(s) nueva(s) asentada(s) en Cuenta Impala', 'success');
@@ -32009,10 +32123,13 @@ let _ctaCatTimer = null;
 function _ctaPersistCatalogo() {
   clearTimeout(_ctaCatTimer);
   _ctaCatTimer = setTimeout(() => {
-    fetch(WORKER + '/api/cta/catalogo', {
-      method: 'PUT', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ catalogo: _ctaState.catalogo })
-    }).catch(e => console.warn('[cta cat persist]', e.message));
+    _ctaCatTimer = null;
+    // v336: el stock viaja con la operación; acá solo precios, mínimos, nombres…
+    if (!_ctaCatCambios().length && !_ctaCatElim.size) return;
+    _ctaGuardarCatalogo().catch(e => {
+      console.warn('[cta cat persist]', e.message);
+      if (typeof showToast === 'function') showToast('⚠ No se guardó el catálogo: ' + e.message, 'error');
+    });
   }, 2000);
 }
 
@@ -32157,6 +32274,7 @@ function _ctaNormToken(s) {
     .replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
+// v336: el worker tiene una copia de esta función (ctaCatMatch): si cambia una, cambiar la otra.
 function _ctaCatMatch(it) {
   // 1) match exacto por nombre (operaciones manuales eligen del catálogo)
   let cat = _ctaState.catalogo.find(c => c.nombre === it.nombre);
@@ -32167,7 +32285,7 @@ function _ctaCatMatch(it) {
   let best = null, bestLen = 0;
   for (const c of _ctaState.catalogo) {
     const matchers = (c.match && c.match.length) ? c.match
-      : [_ctaNormToken(c.nombre).split(' ')[0]]; // fallback: 1ra palabra del nombre
+      : [c.nombre]; // v336: sin palabras clave → nombre completo (la 1ra palabra sola, ej. "Taza", se llevaba ventas de otros)
     for (const m of matchers) {
       const mm = _ctaNormToken(m);
       if (!mm) continue;
@@ -32180,7 +32298,9 @@ function _ctaCatMatch(it) {
 }
 
 // Aplica el delta de stock de una operación (venta resta, insumo suma)
+// v336: esto es solo lo que se ve en pantalla al instante; la cuenta que queda es la del worker.
 function _ctaAplicarStock(op, signo) {
+  if (_ctaWorkerViejo) return false;
   // v182: solo las operaciones DESDE el corte de stock mueven comprado/vendido.
   // Las anteriores ya están contabilizadas en tu Excel y se ignoran.
   if (signo > 0) {
@@ -32230,11 +32350,13 @@ function ctaAplicarStockOp(op, signo) {
 }
 
 // ── Modal Stock y catálogo (visual) ──────────────────────────────
+let _ctaStockAbiertos = [];
 function ctaOpenStock() {
   const tb = document.getElementById('cta-stock-rows');
   tb.innerHTML = '';
   (_ctaState.catalogo || []).forEach(c => ctaStockAddRow(c));
   if (!_ctaState.catalogo.length) ctaStockAddRow();
+  _ctaStockAbiertos = _ctaState.catalogo.map(c => c.id);   // v336: para saber cuáles se borran
   document.getElementById('cta-stock-modal').style.display = 'flex';
 }
 
@@ -32243,6 +32365,10 @@ function ctaStockAddRow(c) {
   const tb = document.getElementById('cta-stock-rows');
   const tr = document.createElement('tr');
   tr.className = 'cta-stock-row';
+  // v336: identidad y valores con los que se abrió (renombrar no lo convierte en otro producto)
+  tr.dataset.id = c.id || '';
+  tr.dataset.comprado = Number(c.comprado) || 0;
+  tr.dataset.vendido = Number(c.vendido) || 0;
   // Emoji: input de texto (permite PEGAR cualquier emoji) con datalist de sugeridos
   tr.innerHTML =
     '<td style="padding:4px"><input class="cs-emoji" value="' + _persoEsc(c.emoji || '📦') + '" list="cta-emoji-list" maxlength="4" style="font-size:18px;width:46px;text-align:center;padding:3px;border:1px solid var(--border);border-radius:6px;box-sizing:border-box" title="Pegá o escribí un emoji"></td>' +
@@ -32272,43 +32398,77 @@ function ctaStockRecalcRow(inp) {
 }
 
 async function ctaSaveStock() {
-  const cat = [];
-  document.querySelectorAll('#cta-stock-rows .cta-stock-row').forEach(tr => {
-    const nombre = tr.querySelector('.cs-nombre').value.trim();
-    if (!nombre) return;
-    const prev = _ctaState.catalogo.find(c => c.nombre === nombre) || {};
-    const matchRaw = (tr.querySelector('.cs-match').value || '').split(',').map(s => s.trim()).filter(Boolean);
+  const st = document.getElementById('cta-stock-status');
+  const filas = [...document.querySelectorAll('#cta-stock-rows .cta-stock-row')]
+    .map(tr => ({ tr, nombre: tr.querySelector('.cs-nombre').value.trim() })).filter(f => f.nombre);
+  // v336: dos productos con el mismo nombre o la misma palabra clave se roban el stock entre sí
+  const vistos = new Map(), claves = new Map(), choques = [];
+  filas.forEach(f => {
+    const k = _ctaNormToken(f.nombre);
+    if (vistos.has(k)) choques.push('nombre repetido: "' + f.nombre + '"');
+    vistos.set(k, 1);
+    f.match = (f.tr.querySelector('.cs-match').value || '').split(',').map(s => s.trim()).filter(Boolean);
+    new Set(f.match.map(_ctaNormToken).filter(Boolean)).forEach(m => {
+      if (claves.has(m)) choques.push('palabra clave "' + m + '" en "' + claves.get(m) + '" y en "' + f.nombre + '"');
+      else claves.set(m, f.nombre);
+    });
+  });
+  if (choques.length) { alert('⚠ Corregí esto antes de guardar:\n\n· ' + choques.join('\n· ')); if (st) st.textContent = '⚠ Sin guardar'; return; }
+
+  const porId = new Map(_ctaState.catalogo.map(c => [c.id, c]));
+  const usados = new Set(porId.keys());
+  const cat = [], stock = {}, sinClave = [];
+  filas.forEach(({ tr, nombre, match }) => {
+    const num = cls => parseFloat(tr.querySelector(cls).value) || 0;
+    const prev = porId.get(tr.dataset.id) || null;
+    // renombrado: el nombre viejo queda como palabra clave, así las operaciones
+    // ya cargadas con ese nombre siguen encontrando el producto
+    if (prev && prev.nombre !== nombre && !match.some(m => _ctaNormToken(m) === _ctaNormToken(prev.nombre))
+        && !claves.has(_ctaNormToken(prev.nombre)) && !vistos.has(_ctaNormToken(prev.nombre))) {
+      if (!match.length) match.push(nombre);
+      match.push(prev.nombre);
+    }
+    if (!prev && !match.length) sinClave.push(nombre);
+    const comprado = num('.cs-comprado'), vendido = num('.cs-vendido');
     // v226 FIX: partir de una COPIA del producto previo para NO perder campos que
-    // no están en este modal — sobre todo `precios` (la Lista de Precios). Antes
-    // se construía el objeto de cero y al guardar stock se borraban los precios.
-    const nuevo = Object.assign({}, prev, {
-      id: prev.id || nombre.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, ''),
+    // no están en este modal (sobre todo `precios`, la Lista de Precios).
+    const nuevo = Object.assign({}, prev || {}, {
+      id: prev ? prev.id : _ctaIdProducto(nombre, usados),
       nombre,
       emoji: tr.querySelector('.cs-emoji').value.trim() || '📦',
-      match: matchRaw,
-      comprado: parseFloat(tr.querySelector('.cs-comprado').value) || 0,
-      vendido: parseFloat(tr.querySelector('.cs-vendido').value) || 0,
-      stock: (parseFloat(tr.querySelector('.cs-comprado').value) || 0) - (parseFloat(tr.querySelector('.cs-vendido').value) || 0),
-      stockMin: parseFloat(tr.querySelector('.cs-min').value) || 0,
-      costo: parseFloat(tr.querySelector('.cs-costo').value) || 0,
-      activo: true
+      match, stockMin: num('.cs-min'), costo: num('.cs-costo'), activo: true
     });
-    if (prev.precios) nuevo.precios = prev.precios;   // conservar la lista de precios
+    if (prev) {
+      // v336: solo viaja lo que cambiaste A MANO, como diferencia. Si mientras tenías
+      // la ventana abierta entró una venta o una compra, no se pierde.
+      const de = { comprado: Number(tr.dataset.comprado) || 0, vendido: Number(tr.dataset.vendido) || 0 };
+      const ed = {};
+      if (comprado !== de.comprado) ed.comprado = { de: de.comprado, a: comprado };
+      if (vendido !== de.vendido) ed.vendido = { de: de.vendido, a: vendido };
+      if (Object.keys(ed).length) stock[nuevo.id] = ed;
+    } else {
+      nuevo.comprado = comprado; nuevo.vendido = vendido; nuevo.stock = comprado - vendido;
+      tr.dataset.id = nuevo.id; tr.dataset.comprado = comprado; tr.dataset.vendido = vendido;
+    }
     cat.push(nuevo);
   });
+  const quedan = new Set(cat.map(c => c.id));
+  _ctaStockAbiertos.forEach(id => { if (!quedan.has(id)) _ctaCatElim.add(id); });
+  // productos que llegaron de otra PC con la ventana abierta: no se tocan
+  _ctaState.catalogo.forEach(c => { if (!quedan.has(c.id) && !_ctaCatElim.has(c.id)) cat.push(c); });
   _ctaState.catalogo = cat;
-  const st = document.getElementById('cta-stock-status');
   if (st) st.textContent = 'Guardando…';
   try {
-    const r = await fetch(WORKER + '/api/cta/catalogo', {
-      method: 'PUT', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ catalogo: cat })
-    });
-    const d = await r.json();
-    if (!d.ok) throw new Error(d.error || 'error');
+    // primero las operaciones sin subir, para que su stock ya esté contado en la nube
+    if (_ctaState.dirty.size) { clearTimeout(_ctaSaveTimer); await ctaFlushDirty(); }
+    await _ctaGuardarCatalogo({ stock, orden: cat.map(c => c.id) });
     if (st) st.textContent = '✓ Guardado (' + cat.length + ')';
-    ctaRenderStockAlerts();
-    if (typeof showToast === 'function') showToast('📦 Catálogo guardado (' + cat.length + ' productos)', 'success');
+    _ctaMarcarPendientesStock();
+    ctaRenderAll();
+    if (typeof showToast === 'function') {
+      showToast('📦 Catálogo guardado (' + cat.length + ' productos)', 'success');
+      if (sinClave.length) showToast('ℹ️ ' + sinClave.join(', ') + ' sin palabras clave: las compras suman igual, pero las ventas de ML solo descuentan si el SKU o el título contiene el nombre completo', 'info');
+    }
     setTimeout(ctaCloseStock, 600);
   } catch (e) {
     console.error('[cta stock]', e);
@@ -32490,10 +32650,7 @@ async function ctaPreciosGuardarNube(){
     _ctaPreciosColsSaveLS();
     await fetch(WORKER + '/api/cta/config', { method:'PUT', headers:{'Content-Type':'application/json'},
       body: JSON.stringify({ preciosCols: _ctaPreciosCols || [] }) });
-    const r = await fetch(WORKER + '/api/cta/catalogo', { method:'PUT', headers:{'Content-Type':'application/json'},
-      body: JSON.stringify({ catalogo: _ctaState.catalogo }) });
-    const d = await r.json();
-    if(!d.ok) throw new Error(d.error || 'error');
+    await _ctaGuardarCatalogo();   // v336: solo lo cambiado, sin tocar stock
     _ctaPreciosDirty = false;
     if(st) st.textContent = '✓ Guardado en la nube ' + new Date().toLocaleTimeString('es-AR',{hour:'2-digit',minute:'2-digit'});
     if(typeof showToast==='function') showToast('💲 Lista de precios guardada en la nube','success');
@@ -32690,16 +32847,22 @@ function ctaManageCatalog() {
   const nombres = txt.split('\n').map(s => s.trim()).filter(Boolean);
   const prev = {};
   _ctaState.catalogo.forEach(c => { prev[c.nombre] = c; });
-  _ctaState.catalogo = nombres.map(n => prev[n] || {
-    id: n.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, ''),
-    nombre: n, costo: 0, stock: 0, stockMin: 0, activo: true
+  const usados = new Set(_ctaState.catalogo.map(c => c.id));
+  const nuevos = [...new Set(nombres)].map(n => prev[n] || {
+    id: _ctaIdProducto(n, usados), nombre: n, match: [],
+    costo: 0, comprado: 0, vendido: 0, stock: 0, stockMin: 0, activo: true
   });
-  fetch(WORKER + '/api/cta/catalogo', {
-    method: 'PUT', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ catalogo: _ctaState.catalogo })
-  }).then(r => r.json()).then(d => {
-    if (typeof showToast === 'function') showToast(d.ok ? '🛒 Catálogo guardado (' + nombres.length + ')' : '⚠ Error al guardar', d.ok ? 'success' : 'warn');
-  }).catch(e => console.error('[cta catalogo]', e));
+  const fuera = _ctaState.catalogo.filter(c => !nuevos.includes(c));
+  if (fuera.length && !confirm('🗑️ Se van a quitar del catálogo, con su stock y precios:\n\n· ' + fuera.map(c => c.nombre).join('\n· ') +
+      '\n\n(Para cambiar un nombre usá 📦 Stock y catálogo, así conserva el stock.)\n\n¿Continuar?')) return;
+  fuera.forEach(c => _ctaCatElim.add(c.id));
+  _ctaState.catalogo = nuevos;
+  _ctaGuardarCatalogo({ orden: nuevos.map(c => c.id) }).then(() => {
+    if (typeof showToast === 'function') showToast('🛒 Catálogo guardado (' + nuevos.length + ')', 'success');
+  }).catch(e => {
+    console.error('[cta catalogo]', e);
+    if (typeof showToast === 'function') showToast('⚠ No se guardó el catálogo: ' + e.message, 'error');
+  });
   // refrescar los selects de ítems abiertos
   document.querySelectorAll('#cta-items-rows .cta-item-row .ci-prod').forEach(sel => {
     const val = sel.value;
