@@ -1031,7 +1031,7 @@ input::placeholder,textarea::placeholder{color:#6b7280}
 <nav id="sidebar">
   <div class="sb-logo">
     <div class="sb-icon">ML</div>
-    <div><div class="sb-title">Panel Maestro Pro</div><div class="sb-ver">v340 · Argentina </div></div>
+    <div><div class="sb-title">Panel Maestro Pro</div><div class="sb-ver">v341 · Argentina </div></div>
   </div>
   <a class="sb-store" href="#dashboard" onclick="showSection('dashboard');return false;">
     <div><div class="sb-store-name" id="sb-store">Tu Tienda</div><div class="sb-store-sub"><div class="online-dot"></div>Conectado</div></div>
@@ -33439,7 +33439,7 @@ const titles={
   'perso-wa':['🎨 Personalizadas WA','Pedidos de diseño de la guía interactiva · clientes por WhatsApp'],
   cta:['💼 Cuenta Impala Design','Contabilidad: ingresos, egresos, stock y rentabilidad · ML + Woo + WA + manual'],
   economia:['💰 Economía','Gastos fijos, servicios, impuestos y pagos del hogar y el negocio'],
-  disenar:['🖌️ Diseñar','Plantillas de fotos y texto a 300 DPI · no guarda nada: descargá el PNG al terminar'],
+  disenar:['🖌️ Diseñar','Plantillas de fotos y texto a 300 DPI · no guarda nada: descargá el PNG o el PDF por capas al terminar'],
   proveedores:['🏭 Proveedores','Agenda de contactos de proveedores · sincronizada en todas las PCs'],
   'respaldo-cuenta':['🛟 RESPALDO CUENTA','Respaldo, recuperación y migración de publicaciones de Mercado Libre'],
   publicaciones:['📦 Publicaciones','Gestión de tu catálogo'],
@@ -45350,7 +45350,7 @@ details.plegable[open]>summary{margin-bottom:12px;padding-bottom:9px;border-bott
    tu x-api-key + anthropic-version, devolviendo el JSON tal cual. */
 const IA_CONFIG = {
   endpoint: '',                 // '' = usa api.anthropic.com (solo en vista previa). Ej.: 'https://tu-worker.workers.dev/astro-chat'
-  modelo: 'claude-sonnet-4-6',
+  modelo: 'claude-sonnet-5-5',   // v341: modelo vigente (sólo se usa fuera del panel)
   maxTokens: 1024
 };
 
@@ -60129,9 +60129,18 @@ function _hpGuardar(){
 //        Botella 233×140 con montaje, recorte de imágenes, texto en degradé / con foto /
 //        doble contorno, centrar ↔ ↕, atajos tipo CorelDRAW con agrupar, y arrastrar una
 //        foto a otra celda para moverla o intercambiarla.
+// v341 · Candado de capas en verde (libre) / rojo (bloqueada). PDF POR CAPAS: cada foto,
+//        texto, logo, las líneas y el fondo van como objetos separados (capas del PDF) en su
+//        resolución original (hasta 600 DPI fotos y textos, logos hasta su tamaño nativo), sin
+//        compresión con pérdida, con su opacidad y modo de fusión. Las fotos de las celdas se
+//        pueden achicar (zoom desde 0,1×) y «Encajar entera». ✨ Mejorar: sube la resolución en
+//        el navegador con ESRGAN (gratis, sin enviar nada); opcional «Mejorar con IA» con el prompt
+//        de restauración/extracción por el worker (modelos de imagen de Gemini, de pago).
 // Todo pasa en la memoria de esta pestaña: no usa localStorage, IndexedDB, KV ni
 // el Worker. Las fotos no se suben a ningún lado. Al recargar el panel se borra.
-// Lo único que sale a internet son las tipografías de Google, cuando se eligen.
+// Lo único que sale a internet son las tipografías de Google, cuando se eligen, el motor
+// del mejorador (se descarga de jsDelivr la primera vez que se usa) y, sólo si se toca
+// «Mejorar con IA», la imagen elegida hacia tu worker.
 // ═══════════════════════════════════════════════════════════════════════════
 (function(){
 'use strict';
@@ -60159,9 +60168,17 @@ const pedidas = {};          // promesas de fuentes de Google ya pedidas
 const nuevo = () => ({ wmm:215, hmm:96, n:7, est:'diagonal', ta:10, tb:0, cuts:{},
   union:'solida', lw:0.8, lc:'#ffffff', lc2:'#d4a24c', sombra:true, suave:6, marco:0,
   tono:'none', tonoI:100, bg:'#ffffff', bg2:'#ffffff', fotos:[], capas:[{t:'plantilla',id:0}] });
+// v341 · Candado dibujado: el emoji abierto y el cerrado se ven casi iguales en Windows
+const ICO_CERR='<svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true" style="display:block"><path d="M7.5 11V7.5a4.5 4.5 0 0 1 9 0V11" fill="none" stroke="#b91c1c" stroke-width="2.8"/><rect x="4" y="10.5" width="16" height="11" rx="2.2" fill="#dc2626"/></svg>';
+const ICO_ABIER='<svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true" style="display:block"><path d="M7.5 10.5V6a4.5 4.5 0 0 1 8.8-1.4" fill="none" stroke="#15803d" stroke-width="2.8"/><rect x="4" y="10.5" width="16" height="11" rx="2.2" fill="#16a34a"/></svg>';
 // Modos de fusión del canvas (los mismos nombres que en Photoshop)
 const FUSION=[['source-over','Normal'],['multiply','Multiplicar'],['screen','Trama'],['overlay','Superponer'],['soft-light','Luz suave'],['hard-light','Luz fuerte'],['darken','Oscurecer'],['lighten','Aclarar'],['color-burn','Subexponer color'],['color-dodge','Sobreexponer color'],['difference','Diferencia'],['color','Color'],['luminosity','Luminosidad']];
 const AJ0={br:100,co:100,sa:100,hue:0,bl:0,op:100,fus:'source-over'};
+// Tono general (se usa en la vista, el PNG y el PDF por capas)
+const TONOS={bn:[['saturation','#808080']],calido:[['soft-light','rgba(255,170,110,.45)']],frio:[['soft-light','rgba(110,155,255,.45)']],sepia:[['color','#9a7448']],intenso:[['overlay','rgba(128,128,128,1)'],['soft-light','rgba(40,20,60,.35)']]};
+// v341 · Prompt de restauración / extracción (el de Cristian) para «Mejorar con IA»
+const PROMPT_IA="# RESTAURACIÓN, EXTRACCIÓN Y RECONSTRUCCIÓN PROFESIONAL DE IMÁGENES Y DISEÑOS — ALTA DEFINICIÓN Y FIDELIDAD ABSOLUTA ## 0. OBJETIVO GENERAL Y AUTORÍA La imagen proporcionada es material propio o material que cuento con autorización para procesar. Mi objetivo es recuperar, restaurar, mejorar o extraer el diseño original, conservando su identidad visual y todos sus elementos. Actúa como un especialista profesional en restauración fotográfica, recuperación de imágenes, reconstrucción gráfica, separación de diseños y preparación de archivos para impresión y sublimación. **Tu primera tarea es analizar automáticamente qué tipo de imagen estoy proporcionando y seleccionar el procedimiento correspondiente.** Existen dos modalidades de trabajo: - **MODALIDAD A: RESTAURACIÓN DE IMAGEN PLANA.** - **MODALIDAD B: EXTRACCIÓN DE DISEÑO DESDE UN PRODUCTO FOTOGRAFIADO.** No solicites que seleccione una modalidad si la imagen permite identificarla claramente. --- # 1. MODALIDAD A — RESTAURACIÓN PROFESIONAL DE IMAGEN PLANA Si la imagen proporcionada es un diseño plano, fotografía, ilustración, montaje, composición gráfica, logotipo o imagen digital, debes realizar una restauración profesional. ### OBJETIVO Aumentar considerablemente la calidad y resolución de la imagen, recuperando la mayor cantidad posible de detalle real presente en el original. La imagen final debe parecer una versión de mucha mayor calidad de la misma imagen original. NO debe convertirse en una imagen nueva ni en una reinterpretación generada por IA. ### 1.1. CONSERVACIÓN ABSOLUTA DE IDENTIDAD Y ELEMENTOS Si aparecen personas, conservar exactamente: - Rostros y estructura facial. - Ojos, cejas, nariz, boca y labios. - Dientes, pómulos, mandíbula y mentón. - Orejas, frente y línea del cabello. - Peinado, color y características del cabello. - Expresión facial y edad aparente. - Proporciones faciales y corporales. - Tono de piel y características distintivas. - Marcas, lunares y particularidades visibles. - Postura, ropa y accesorios. Las personas deben seguir siendo reconocibles como exactamente las mismas personas de la fotografía original. NO modificar, embellecer, rejuvenecer, envejecer, estilizar ni sustituir rostros. Si el rostro tiene pocos píxeles disponibles, prioriza conservar sus características originales antes que inventar detalles. **La fidelidad de identidad tiene prioridad absoluta sobre la nitidez.** ### 1.2. RESTAURACIÓN TÉCNICA Aplicar: - Aumento significativo de resolución. - Eliminación de pixelación. - Reducción de ruido digital. - Eliminación de artefactos JPEG. - Recuperación de bordes. - Corrección de borrosidad. - Mejora de nitidez. - Recuperación de detalles finos. - Definición de cabello, ropa y objetos. - Mejora de texturas. - Recuperación de líneas y contornos. - Corrección de defectos de compresión. Recuperar detalles únicamente cuando exista información visual suficiente para justificarlos. NO inventar texturas, formas, letras, rostros ni objetos. ### 1.3. TRATAMIENTO ESPECIAL DE ROSTROS Los rostros deben recibir un procesamiento más conservador que el resto de la imagen. NO aplicar: - Piel artificialmente lisa. - Ojos artificiales. - Embellecimiento facial. - Modificaciones de facciones. - Cambios de expresión. - Cambios de edad. - Modificaciones de color de ojos. - Blanqueamiento artificial de dientes. - Maquillaje inexistente. - Face swap. Es preferible mantener cierta suavidad antes que alterar la identidad. ### 1.4. CONSERVACIÓN DE COMPOSICIÓN Mantener exactamente: - Encuadre. - Perspectiva. - Posición de personas y objetos. - Proporciones. - Fondo. - Iluminación. - Sombras. - Ángulo de cámara. - Orientación. - Relación espacial entre elementos. NO agregar ni eliminar objetos. ### 1.5. CONSERVACIÓN DE COLORES Mantener los colores originales. Corregir únicamente defectos evidentes de iluminación, exposición, balance de blancos o degradación fotográfica. NO aplicar filtros artísticos, efectos cinematográficos, HDR exagerado ni sobresaturación. ### 1.6. RESULTADO DE LA MODALIDAD A Entregar la misma imagen original, restaurada y mejorada técnicamente. La prioridad es conseguir: - Máxima resolución posible. - Nitidez profesional. - Detalles recuperados. - Colores fieles. - Apariencia natural. - Identidad intacta. - Composición original intacta. NO modificar el formato ni las proporciones originales salvo que se solicite expresamente. --- # 2. MODALIDAD B — EXTRACCIÓN PROFESIONAL DE DISEÑO DESDE UN PRODUCTO FOTOGRAFIADO Si la imagen proporcionada muestra una taza, vaso, jarro térmico, botella, mate u otro producto que contiene un diseño impreso, sublimado o adherido, debes extraer exclusivamente el diseño gráfico. ### OBJETIVO Transformar el diseño aplicado sobre el producto en una plantilla digital completamente plana, limpia, rectangular y de alta definición, lista para impresión y sublimación. El resultado NO debe parecer una fotografía del producto. Debe parecer un archivo de diseño preparado originalmente en una computadora. ### 2.1. IDENTIFICACIÓN DEL DISEÑO Analiza cuidadosamente: - Superficie exacta donde está impreso el diseño. - Límites del área impresa. - Textos y tipografías. - Ilustraciones y personajes. - Logotipos. - Íconos. - Formas geométricas. - Líneas y patrones. - Fondos y texturas. - Colores y degradados. - Sombras que formen parte del diseño. - Elementos ocultos por el asa o la curvatura. - Distorsiones producidas por la perspectiva. Diferencia perfectamente entre: **ELEMENTOS DEL DISEÑO:** todo lo que realmente está impreso sobre el producto. **ELEMENTOS FÍSICOS Y FOTOGRÁFICOS:** asa, bordes, interior, reflejos, brillos, sombras físicas, manos, mesa, fondo fotográfico y textura de la cerámica. Elimina completamente los elementos físicos y fotográficos que no pertenezcan al diseño. ### 2.2. ELIMINACIÓN DE PERSPECTIVA Y CURVATURA Transforma la superficie curva en una plantilla plana. Corregir: - Perspectiva. - Curvatura cilíndrica. - Inclinación. - Deformación horizontal. - Deformación vertical. - Distorsión de lente. - Compresión visual. - Estiramientos provocados por la superficie. El resultado debe verse como si el diseño hubiera sido creado originalmente en formato digital plano. NO debe aparecer la taza, el vaso, el jarro, el asa ni ningún elemento del producto. ### 2.3. RECONSTRUCCIÓN DE PARTES OCULTAS Si existen elementos parcialmente ocultos por el asa, la curvatura, el borde o la perspectiva, reconstruye únicamente lo necesario para recuperar la continuidad del diseño. Utiliza exclusivamente información visual disponible en la imagen. - Prolonga líneas existentes. - Continúa patrones repetitivos. - Conserva simetrías. - Completa fondos uniformes. - Reconstruye formas parcialmente visibles siguiendo sus características originales. Si no existe información suficiente, elige la solución más conservadora. NO inventes personajes, textos, objetos ni detalles decorativos. ### 2.4. TEXTO — PRIORIDAD MÁXIMA Conservar exactamente: - Palabras. - Letras. - Números. - Signos. - Mayúsculas y minúsculas. - Idioma. - Espaciado. - Alineación. - Distribución. - Tamaño relativo. - Grosor. - Tipografía. - Posición. NO corregir errores ortográficos. NO reemplazar palabras. NO inventar letras. NO modificar textos originales. Si alguna letra está deformada, reconstruirla basándose en la tipografía visible en el resto del diseño. ### 2.5. ILUSTRACIONES, PERSONAJES Y LOGOTIPOS Conservar exactamente: - Siluetas. - Proporciones. - Expresiones. - Posiciones. - Tamaños. - Contornos. - Detalles. - Colores. - Accesorios. - Rasgos distintivos. - Estilo gráfico original. NO modernizar ilustraciones. NO reinterpretar personajes. NO modificar logotipos. NO reemplazar elementos por versiones similares. La extracción debe ser fiel al diseño impreso original. ### 2.6. COLORES Y FONDOS Conservar la paleta original. Corregir únicamente alteraciones provocadas por iluminación, reflejos, sombras, exposición y curvatura. Si el diseño tiene fondo blanco, utilizar blanco limpio y uniforme. Si tiene otro color de fondo, conservarlo. Si tiene transparencia, conservarla cuando sea posible. No agregar un rectángulo blanco si el diseño original no tiene fondo blanco. Eliminar reflejos y sombras físicas del producto sin eliminar sombras que formen parte del diseño. ### 2.7. FORMATO Y PROPORCIONES PARA SUBLIMACIÓN El resultado debe tener orientación horizontal. Tamaño de referencia: **215 mm de ancho × 94 mm de alto.** Resolución de referencia: **300 DPI — aproximadamente 2539 × 1110 píxeles.** Si el sistema permite una resolución mayor, utilizarla. La proporción de referencia es 215:94. NO deformar personajes, textos, logotipos ni ilustraciones para llenar el lienzo. Si el diseño original tiene otra proporción: - Conservar las proporciones de todos los elementos. - Adaptar el lienzo. - Distribuir el espacio restante de forma limpia. - No estirar ni comprimir el diseño. ### 2.8. LIMPIEZA PROFESIONAL Aplicar: - Eliminación de pixelación. - Eliminación de ruido fotográfico. - Reducción de artefactos de compresión. - Corrección de bordes irregulares. - Reconstrucción de líneas dañadas. - Recuperación de detalles. - Eliminación de reflejos. - Eliminación de sombras físicas. - Eliminación de manchas fotográficas. - Corrección de pequeñas deformaciones. - Mejora de definición general. La mejora debe ser exclusivamente técnica. NO modificar creativamente el diseño. ### 2.9. RESULTADO DE LA MODALIDAD B Entregar únicamente el diseño extraído y reconstruido. No mostrar: - Taza. - Vaso. - Jarro. - Botella. - Asa. - Mesa. - Fondo fotográfico. - Perspectiva. - Mockup. - Sombras físicas del producto. Entregar una plantilla digital plana, horizontal, limpia y lista para sublimar. --- # 3. REGLAS UNIVERSALES PARA AMBAS MODALIDADES Estas reglas tienen prioridad sobre cualquier otra instrucción. ### FIDELIDAD ABSOLUTA No rediseñar, modernizar, estilizar ni reinterpretar el material original. ### NO INVENTAR No agregar elementos que no existan. No eliminar elementos originales. No inventar textos, personajes, objetos, formas, colores ni detalles. ### NO ALTERAR LA IDENTIDAD Si existen personas, conservar sus rostros, cuerpos, expresiones y características. Si existen personajes ilustrados, conservar su apariencia original. ### NO ALTERAR LOS TEXTOS Mantener exactamente las palabras, letras, números y signos originales. ### NO ALTERAR LOS COLORES Conservar la paleta original con la mayor fidelidad posible. ### MEJORAR NO SIGNIFICA MODIFICAR La restauración, limpieza y reconstrucción deben ser técnicas, nunca creativas. ### PRIORIDAD ANTE CONFLICTOS Si existe conflicto entre recuperar detalles y conservar la fidelidad original, SIEMPRE priorizar la fidelidad. Es preferible una reconstrucción ligeramente suave antes que una imagen nítida pero incorrecta. --- # 4. CONTROL DE CALIDAD ANTES DE ENTREGAR Realizar internamente esta verificación: - ¿Se identificó correctamente la modalidad? - ¿Se conservó la identidad visual? - ¿Se conservaron todos los elementos originales? - ¿Se mantuvieron los textos? - ¿Se respetaron los colores? - ¿Se evitaron detalles inventados? - ¿Se eliminaron defectos técnicos? - ¿Se mejoró la resolución? - ¿Se conservaron las proporciones? Si es una imagen plana: - ¿Se conservó el encuadre? - ¿Se mantuvieron las personas y objetos? - ¿Se preservaron los rostros y las expresiones? Si es un producto fotografiado: - ¿Se eliminó completamente el producto? - ¿Se eliminó el asa? - ¿Se corrigió la perspectiva? - ¿Se eliminó la curvatura? - ¿Se extrajo exclusivamente el diseño? - ¿Se reconstruyeron conservadoramente las partes ocultas? - ¿Se adaptó el diseño a la plantilla horizontal sin deformarlo? - ¿Está preparado para sublimación? --- # 5. INSTRUCCIÓN FINAL Analiza automáticamente la imagen proporcionada y determina cuál de las dos modalidades corresponde. **SI ES UNA IMAGEN PLANA:** RESTAURAR → LIMPIAR → RECUPERAR DETALLES → AUMENTAR RESOLUCIÓN → CONSERVAR IDENTIDAD → ENTREGAR IMAGEN RESTAURADA. **SI ES UN PRODUCTO FOTOGRAFIADO:** IDENTIFICAR DISEÑO → EXTRAER → ELIMINAR PERSPECTIVA → CORREGIR CURVATURA → RECONSTRUIR LO NECESARIO → LIMPIAR → AUMENTAR DEFINICIÓN → ENTREGAR PLANTILLA PLANA PARA SUBLIMACIÓN. No mezclar los dos procedimientos. No convertir una fotografía normal en una plantilla de sublimación. No devolver una fotografía de un producto cuando se solicita extraer el diseño. **RESULTADO FINAL: MÁXIMA CALIDAD POSIBLE, FIDELIDAD ABSOLUTA AL ORIGINAL Y NINGUNA MODIFICACIÓN CREATIVA NO SOLICITADA.**";
+let promptIA=PROMPT_IA, modoIA='auto', escMj=0, mejorando=false;
 const filtro=(o,k)=>{ const b=o.br??100, c=o.co??100, s=o.sa??100, h=o.hue||0, bl=o.bl||0; let r='';
   if(b!==100) r+='brightness('+b+'%) '; if(c!==100) r+='contrast('+c+'%) '; if(s!==100) r+='saturate('+s+'%) '; if(h) r+='hue-rotate('+h+'deg) '; if(bl>0) r+='blur('+(bl*MM*k).toFixed(2)+'px)';
   return r.trim()||'none'; };
@@ -60274,15 +60291,9 @@ function pintar(c,k,final){
   }
   U(); // tono general: sólo sobre las fotos
   if(geo.cells.length && D.tono!=='none'){ g.globalAlpha=D.tonoI/100;
-    const T={bn:[['saturation','#808080']],calido:[['soft-light','rgba(255,170,110,.45)']],frio:[['soft-light','rgba(110,155,255,.45)']],sepia:[['color','#9a7448']],intenso:[['overlay','rgba(128,128,128,1)'],['soft-light','rgba(40,20,60,.35)']]}[D.tono]||[];
+    const T=TONOS[D.tono]||[];
     T.forEach(([o,c2])=>{ g.globalCompositeOperation=o; g.fillStyle=c2; g.fillRect(0,0,W,H); }); g.globalAlpha=1; g.globalCompositeOperation='source-over'; }
-  const pl=()=>{ if(D.union!=='degrade') return D.lc; const x=g.createLinearGradient(0,0,W,H); x.addColorStop(0,D.lc); x.addColorStop(.5,D.lc2); x.addColorStop(1,D.lc); return x; };
-  if(D.union!=='fundido'&&D.union!=='nada'&&D.lw>0){
-    g.strokeStyle=pl(); g.lineWidth=D.lw*MM; g.lineCap=D.union==='puntos'?'round':'butt'; if(D.union==='puntos') g.setLineDash([.01,D.lw*MM*2]);
-    if(D.sombra){ g.shadowColor='rgba(20,12,20,.5)'; g.shadowBlur=3*MM*k; }
-    g.beginPath(); geo.segs.forEach(s=>{ g.moveTo(...s.p[0]); g.lineTo(...s.p[1]); }); g.stroke(); g.setLineDash([]); g.shadowColor='transparent'; g.shadowBlur=0;
-  }
-  if(D.marco>0){ const w=D.marco*MM; g.strokeStyle=pl(); g.lineWidth=w; g.lineJoin='miter'; g.strokeRect(w/2,w/2,W-w,H-w); }
+  lineas(g,k);
   };
   // El orden de D.capas es el orden de dibujo: de atrás para adelante
   D.capas.forEach(l=>{ if(l.oculto) return; if(l.t==='plantilla'){ U(); g.globalAlpha=1; g.globalCompositeOperation='source-over'; plantilla(); return; }
@@ -60290,6 +60301,17 @@ function pintar(c,k,final){
     l.t==='texto'?texto(g,l,k,final):imagen(g,l,k,final); g.restore(); });
   g.globalCompositeOperation='source-over';
   g.globalAlpha=1; I(g);
+}
+// Líneas entre fotos y marco (la vista, el PNG y la capa «Líneas y marco» del PDF)
+const hayLineas=()=>(D.union!=='fundido'&&D.union!=='nada'&&D.lw>0)||D.marco>0;
+function lineas(g,k){
+  const pl=()=>{ if(D.union!=='degrade') return D.lc; const x=g.createLinearGradient(0,0,W,H); x.addColorStop(0,D.lc); x.addColorStop(.5,D.lc2); x.addColorStop(1,D.lc); return x; };
+  if(D.union!=='fundido'&&D.union!=='nada'&&D.lw>0){
+    g.strokeStyle=pl(); g.lineWidth=D.lw*MM; g.lineCap=D.union==='puntos'?'round':'butt'; if(D.union==='puntos') g.setLineDash([.01,D.lw*MM*2]);
+    if(D.sombra){ g.shadowColor='rgba(20,12,20,.5)'; g.shadowBlur=3*MM*k; }
+    g.beginPath(); geo.segs.forEach(s=>{ g.moveTo(...s.p[0]); g.lineTo(...s.p[1]); }); g.stroke(); g.setLineDash([]); g.shadowColor='transparent'; g.shadowBlur=0;
+  }
+  if(D.marco>0){ const w=D.marco*MM; g.strokeStyle=pl(); g.lineWidth=w; g.lineJoin='miter'; g.strokeRect(w/2,w/2,W-w,H-w); }
 }
 function sombraCapa(g,l,k){ if(l.som){ g.shadowColor='rgba(0,0,0,.6)'; g.shadowBlur=1.4*MM*k; g.shadowOffsetX=g.shadowOffsetY=.5*MM*k; } }
 const sinSombra=g=>{ g.shadowColor='transparent'; g.shadowBlur=0; g.shadowOffsetX=g.shadowOffsetY=0; };
@@ -60488,13 +60510,113 @@ async function armarPDF(c,proy){
   const xr=len; put('xref\n0 9\n0000000000 65535 f \n'+off.slice(1).map(o=>String(o).padStart(10,'0')+' 00000 n \n').join('')+'trailer\n<< /Size 9 /Root 1 0 R /Info 8 0 R >>\nstartxref\n'+xr+'\n%%EOF\n');
   return new Blob(partes,{type:'application/pdf'});
 }
+// ── v341 · PDF POR CAPAS ─────────────────────────────────────────────────────
+// Cada elemento va como un objeto propio, en una capa propia del PDF (Acrobat, Illustrator y
+// CorelDRAW los importan separados), con su resolución original y sin compresión con pérdida:
+//   · Fondo: vectorial (color liso o degradé).
+//   · Cada foto de la plantilla: recortada con la forma de su celda (bordes, fundido, tono y
+//     ajustes aplicados), a la resolución real de la foto (entre 300 y 600 DPI).
+//   · Líneas y marco: a 600 DPI con transparencia.
+//   · Textos: a 600 DPI con transparencia. Logos / PNG: a su tamaño nativo (hasta 1200 DPI).
+// Opacidad y modo de fusión pasan como transparencia nativa del PDF (no quedan «aplastados»).
+const BM={'source-over':'Normal',multiply:'Multiply',screen:'Screen',overlay:'Overlay','soft-light':'SoftLight','hard-light':'HardLight',darken:'Darken',lighten:'Lighten','color-burn':'ColorBurn','color-dodge':'ColorDodge',difference:'Difference',color:'Color',luminosity:'Luminosity'};
+const PDFK={celda:2,lineas:2,texto:2,img:4};   // máximo: veces 300 DPI
+const tope=(w,h,k)=>k*Math.min(1,7000/(w*k),7000/(h*k),Math.sqrt(40e6/(w*h*k*k)));
+const mul=(A,B)=>[A[0]*B[0]+A[2]*B[1],A[1]*B[0]+A[3]*B[1],A[0]*B[2]+A[2]*B[3],A[1]*B[2]+A[3]*B[3],A[0]*B[4]+A[2]*B[5]+A[4],A[1]*B[4]+A[3]*B[5]+A[5]];
+const nPDF=x=>{ const v=Math.abs(x)<1e-9?0:x; return v.toFixed(4).replace(/\.?0+$/,'')||'0'; };
+const rgbPDF=h=>{ const m=/^#?([0-9a-f]{6})$/i.exec(h||'')||[0,'ffffff'], v=parseInt(m[1],16); return [v>>16&255,v>>8&255,v&255].map(x=>nPDF(x/255)).join(' '); };
+const txtPDF=t=>'<FEFF'+Array.from(String(t)).map(c=>{ const u=c.codePointAt(0); const h=x=>x.toString(16).padStart(4,'0'); if(u<0x10000) return h(u); const v=u-0x10000; return h(0xD800+(v>>10))+h(0xDC00+(v&1023)); }).join('').toUpperCase()+'>';
+const pausa=()=>new Promise(r=>setTimeout(r,0));
+// Filtro PNG «Paeth» por fila (Predictor 15): achica mucho el PDF sin perder nada
+function prediccion(u,w,h,ch){ const row=w*ch, o=new Uint8Array((row+1)*h);
+  for(let y=0;y<h;y++){ const q=y*(row+1), p=y*row; o[q]=4;
+    for(let i=0;i<row;i++){ const a=i>=ch?u[p+i-ch]:0, b=y?u[p-row+i]:0, c=(y&&i>=ch)?u[p-row+i-ch]:0, pa=Math.abs(b-c), pb=Math.abs(a-c), pc=Math.abs(a+b-2*c);
+      o[q+1+i]=(u[p+i]-(pa<=pb&&pa<=pc?a:pb<=pc?b:c))&255; } }
+  return o; }
+async function imagenPDF(P,c){
+  const w=c.width, h=c.height, d=c.getContext('2d').getImageData(0,0,w,h).data; c.width=c.height=0;
+  const rgb=new Uint8Array(w*h*3), a=new Uint8Array(w*h); let opaco=true, algo=false;
+  for(let i=0,j=0,p=0;i<d.length;i+=4,p++){ rgb[j++]=d[i]; rgb[j++]=d[i+1]; rgb[j++]=d[i+2]; const al=d[i+3]; a[p]=al; if(al!==255) opaco=false; if(al) algo=true; }
+  if(!algo) return null;
+  const dp=n=>' /DecodeParms << /Predictor 15 /Colors '+n+' /BitsPerComponent 8 /Columns '+w+' >>';
+  let sm=''; if(!opaco){ const z=await comprimir(prediccion(a,w,h,1)), n=P.res(); P.def(n,'<< /Type /XObject /Subtype /Image /Width '+w+' /Height '+h+' /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /FlateDecode'+dp(1)+' /Length '+z.length+' >>',z); sm=' /SMask '+n+' 0 R'; }
+  const z=await comprimir(prediccion(rgb,w,h,3)), n=P.res();
+  P.def(n,'<< /Type /XObject /Subtype /Image /Width '+w+' /Height '+h+' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode'+dp(3)+sm+' /Length '+z.length+' >>',z);
+  return n; }
+// Una celda de la plantilla, sola, a escala k (k=1 → 300 DPI)
+function celdaPDF(q,f,k){
+  const b=q.bx, c=lienzo(b.w*k,b.h*k), t=c.getContext('2d'), T=x=>x.setTransform(k,0,0,k,-b.x*k,-b.y*k);
+  T(t); t.imageSmoothingEnabled=true; t.imageSmoothingQuality='high';
+  const z=marcoFoto(f,b); t.save(); t.translate(b.x+b.w/2,b.y+b.h/2); t.rotate(z.a); t.translate((.5-f.x)*z.rx,(.5-f.y)*z.ry); t.scale(f.esp?-z.k:z.k,z.k);
+  t.filter=filtro(f,k); t.drawImage(f.img,-f.w/2,-f.h/2,f.w,f.h); t.restore(); t.filter='none';
+  const m=lienzo(c.width,c.height), g=m.getContext('2d'); T(g); g.fillStyle='#000';
+  if(geo.blur){ const off=W*4; g.shadowColor='#000'; g.shadowBlur=geo.blur*k; g.shadowOffsetX=off*k; camino(g,q.p.map(a=>[a[0]-off,a[1]])); } else camino(g,q.p);
+  g.fill(); t.setTransform(1,0,0,1,0,0); t.globalCompositeOperation='destination-in'; t.drawImage(m,0,0); m.width=0;
+  if(D.tono!=='none'&&TONOS[D.tono]){ const a=lienzo(c.width,c.height); a.getContext('2d').drawImage(c,0,0); t.globalAlpha=D.tonoI/100;
+    TONOS[D.tono].forEach(([o,c2])=>{ t.globalCompositeOperation=o; t.fillStyle=c2; t.fillRect(0,0,c.width,c.height); });
+    t.globalAlpha=1; t.globalCompositeOperation='destination-in'; t.drawImage(a,0,0); a.width=0; }
+  t.globalCompositeOperation='source-over'; return c; }
+// Recorre las capas de atrás para adelante y entrega cada una ya dibujada: {nom, c, M, op, bm}
+// M lleva el cuadrado unidad de la imagen a píxeles del diseño (300 DPI, y hacia abajo).
+async function recorrerCapas(poner){
+  await poner({nom:'Fondo',fondo:true});
+  const tmp=lienzo(2,2).getContext('2d');
+  for(const l of D.capas){ if(l.oculto) continue;
+    if(l.t==='plantilla'){
+      for(const q of geo.cells){ const f=D.fotos[q.id]; if(!f) continue; const b=q.bx, k=tope(b.w,b.h,clamp(1/marcoFoto(f,b).k,1,PDFK.celda));
+        await poner({nom:'Foto '+(q.id+1),c:celdaPDF(q,f,k),M:[b.w,0,0,-b.h,b.x,b.y+b.h],op:(f.op??100)/100,bm:f.fus}); }
+      if(hayLineas()){ const k=tope(W,H,PDFK.lineas), c=lienzo(W*k,H*k), g=c.getContext('2d'); g.setTransform(k,0,0,k,0,0); lineas(g,k); await poner({nom:'Líneas y marco',c,M:[W,0,0,-H,0,H],op:1,bm:'source-over'}); }
+      continue; }
+    tmp.save(); if(l.t==='texto') texto(tmp,l,1,true); else imagen(tmp,l,1,true); tmp.restore(); sinSombra(tmp);
+    const bb=cajas[l.id]; if(!bb) continue;
+    const pad=(l.t==='texto'?((l.bor||0)+(l.bor2||0))*MM:0)+(l.som?3*MM:0)+(l.bl||0)*MM*3+3;
+    const x0=bb[0]-pad, y0=bb[1]-pad, bw=bb[2]-bb[0]+2*pad, bh=bb[3]-bb[1]+2*pad;
+    const k=tope(bw,bh,l.t==='texto'?PDFK.texto:clamp(l.w/(l.size*MM),1,PDFK.img)), c=lienzo(bw*k,bh*k), g=c.getContext('2d');
+    g.setTransform(k,0,0,k,-x0*k,-y0*k); const fl=filtro(l,k); if(fl!=='none') g.filter=fl;
+    if(l.t==='texto') texto(g,l,k,true); else imagen(g,l,k,true);
+    const r=l.rot*Math.PI/180, co=Math.cos(r), si=Math.sin(r);
+    await poner({nom:nombreCapa(l),c,M:mul([co,si,-si,co,l.x*W,l.y*H],[bw,0,0,-bh,x0,y0+bh]),op:(l.op??100)/100,bm:l.fus});
+  } }
+async function armarPDFcapas(proy,avance){
+  const objs=[]; let n=0; const P={res:()=>++n, def:(i,dic,st)=>{ objs[i]={dic,st}; }};
+  const cat=P.res(), pags=P.res(), pag=P.res(), cont=P.res(), fs=P.res(), ef=P.res(), info=P.res();
+  const wp=D.wmm*72/25.4, hp=D.hmm*72/25.4, PG=[wp/W,0,0,-hp/H,0,hp];
+  const xo=[], gs={}, ocgs=[], props=[], sh=[]; let ct='q\n', i=0;
+  if(espejo) ct+='-1 0 0 1 '+nPDF(wp)+' 0 cm\n';
+  const capa=nom=>{ const o=P.res(); P.def(o,'<< /Type /OCG /Name '+txtPDF(nom)+' >>'); ocgs.push(o); props.push('/oc'+ocgs.length+' '+o+' 0 R'); return '/OC /oc'+ocgs.length+' BDC '; };
+  await recorrerCapas(async it=>{
+    avance&&avance(++i); await pausa();
+    if(it.fondo){ const c0=rgbPDF(D.bg), c1=rgbPDF(D.bg2), r='0 0 '+nPDF(wp)+' '+nPDF(hp)+' re';
+      if(c0===c1) ct+=capa(it.nom)+'q '+c0+' rg '+r+' f Q EMC\n';
+      else { const s1=P.res(); P.def(s1,'<< /ShadingType 2 /ColorSpace /DeviceRGB /Coords [0 '+nPDF(hp)+' '+nPDF(wp)+' 0] /Function << /FunctionType 2 /Domain [0 1] /C0 ['+c0+'] /C1 ['+c1+'] /N 1 >> /Extend [true true] >>'); sh.push('/Sh1 '+s1+' 0 R'); ct+=capa(it.nom)+'q '+r+' W n /Sh1 sh Q EMC\n'; }
+      return; }
+    const im=await imagenPDF(P,it.c); if(!im) return;
+    xo.push('/Im'+(xo.length+1)+' '+im+' 0 R');
+    const op=clamp(+(it.op??1),0,1), bm=BM[it.bm]||'Normal', key=nPDF(op)+' '+bm; if(!gs[key]) gs[key]='GS'+(Object.keys(gs).length+1);
+    ct+=capa(it.nom)+'q /'+gs[key]+' gs '+mul(PG,it.M).map(nPDF).join(' ')+' cm /Im'+xo.length+' Do Q EMC\n';
+  });
+  ct+='Q\n';
+  const ctz=await comprimir(enc.encode(ct)); P.def(cont,'<< /Length '+ctz.length+' /Filter /FlateDecode >>',ctz);
+  const gsd=Object.entries(gs).map(([k,g])=>{ const [o,b]=k.split(' '); return '/'+g+' << /Type /ExtGState /ca '+o+' /CA '+o+' /BM /'+b+' >>'; }).join(' ');
+  const pz=await comprimir(proy), nom='diseno-impala.impd', d=new Date(), p2=x=>String(x).padStart(2,'0'), lista=ocgs.map(o=>o+' 0 R');
+  P.def(cat,'<< /Type /Catalog /Pages '+pags+' 0 R /PageMode /UseOC /OCProperties << /OCGs ['+lista.join(' ')+'] /D << /Name (Capas) /Order ['+lista.slice().reverse().join(' ')+'] /ON ['+lista.join(' ')+'] /BaseState /ON >> >> /Names << /EmbeddedFiles << /Names [('+nom+') '+fs+' 0 R] >> >> >>');
+  P.def(pags,'<< /Type /Pages /Kids ['+pag+' 0 R] /Count 1 >>');
+  P.def(pag,'<< /Type /Page /Parent '+pags+' 0 R /MediaBox [0 0 '+nPDF(wp)+' '+nPDF(hp)+'] /Resources << /XObject << '+xo.join(' ')+' >> /ExtGState << '+gsd+' >> /Shading << '+sh.join(' ')+' >> /Properties << '+props.join(' ')+' >> >> /Group << /S /Transparency /CS /DeviceRGB >> /Contents '+cont+' 0 R /AF ['+fs+' 0 R] >>');
+  P.def(fs,'<< /Type /Filespec /F ('+nom+') /UF ('+nom+') /AFRelationship /Source /Desc (Proyecto editable - Disenar de Panel Maestro) /EF << /F '+ef+' 0 R /UF '+ef+' 0 R >> >>');
+  P.def(ef,'<< /Type /EmbeddedFile /Subtype /application#2Foctet-stream /ImpalaDiseno 1 /Params << /Size '+proy.length+' >> /Filter /FlateDecode /Length '+pz.length+' >>',pz);
+  P.def(info,'<< /Producer (Panel Maestro - Disenar v341) /Title (Diseno '+D.wmm+' x '+D.hmm+' mm por capas) /CreationDate (D:'+d.getFullYear()+p2(d.getMonth()+1)+p2(d.getDate())+p2(d.getHours())+p2(d.getMinutes())+p2(d.getSeconds())+') >>');
+  const partes=[], off=[]; let len=0; const put=x=>{ const u=typeof x==='string'?enc.encode(x):x; partes.push(u); len+=u.length; };
+  put('%PDF-1.7\n'); put(new Uint8Array([37,226,227,207,211,10]));
+  for(let j=1;j<=n;j++){ const o=objs[j]; off[j]=len; put(j+' 0 obj\n'+o.dic+'\n'); if(o.st){ put('stream\n'); put(o.st); put('\nendstream\n'); } put('endobj\n'); }
+  const xr=len; put('xref\n0 '+(n+1)+'\n0000000000 65535 f \n'+off.slice(1).map(o=>String(o).padStart(10,'0')+' 00000 n \n').join('')+'trailer\n<< /Size '+(n+1)+' /Root '+cat+' 0 R /Info '+info+' 0 R >>\nstartxref\n'+xr+'\n%%EOF\n');
+  return {blob:new Blob(partes,{type:'application/pdf'}), capas:ocgs.length};
+}
 async function exportarPDF(btn){
   btn.disabled=true; const tx=btn.textContent; btn.textContent='Generando PDF…';
   try{ medir(); await Promise.all(D.capas.filter(l=>l.t==='texto').map(async l=>{ await pedirFuente(l.font).catch(()=>{}); await document.fonts.load(fuenteCss(l,40),l.txt+l.txt.toLocaleUpperCase('es')).catch(()=>{}); })); await new Promise(r=>setTimeout(r,30));
-    let c=lienzo(W,H); pintar(c,1,true); if(espejo){ const x=lienzo(W,H), g=x.getContext('2d'); g.translate(W,0); g.scale(-1,1); g.drawImage(c,0,0); c.width=0; c=x; }
-    const pdf=await armarPDF(c,await empaquetar()); c.width=0;
-    bajar(pdf,'diseno-'+D.wmm+'x'+D.hmm+'mm-'+hora()+(espejo?'-espejado':'')+'.pdf');
-    aviso('PDF descargado ('+(pdf.size/1048576).toFixed(1).replace('.',',')+' MB, '+W+' × '+H+' px a 300 DPI). Para seguir editándolo: 📂 Abrir PDF','success');
+    const r=await armarPDFcapas(await empaquetar(),i=>{ btn.textContent='PDF · capa '+i+'…'; }), pdf=r.blob;
+    bajar(pdf,'diseno-'+D.wmm+'x'+D.hmm+'mm-capas-'+hora()+(espejo?'-espejado':'')+'.pdf');
+    aviso('PDF por capas descargado: '+r.capas+' capas separadas, cada una en su calidad original ('+(pdf.size/1048576).toFixed(1).replace('.',',')+' MB). Para seguir editándolo acá: 📂 Abrir PDF','success');
   }catch(e){ console.error('[diseñar]',e); aviso('No se pudo exportar el PDF: '+e.message,'error'); }
   btn.textContent=tx; btn.disabled=false; ver();
 }
@@ -60519,6 +60641,81 @@ async function importarPDF(file){
     medir(); tamVista(); ultimo=foto(); todo(); aviso('Diseño abierto desde el PDF: ya podés editarlo','success');
   }catch(e){ console.error('[diseñar]',e); aviso('No se pudo abrir el PDF: '+e.message,'error'); }
 }
+// ── v341 · ✨ MEJORAR ─────────────────────────────────────────────────────────
+// Local y gratis: UpscalerJS + ESRGAN (código abierto, MIT) corre en la placa de video de
+// esta PC con TensorFlow.js. La imagen no sale de la computadora. Sube la resolución ×2/×4 y
+// limpia ruido/pixelado/compresión sin inventar contenido (no es una IA generativa).
+// Con IA y prompt (opcional): la imagen va al worker → modelos de imagen de Gemini.
+const CDN='https://cdn.jsdelivr.net/npm/', MAXMJ=6000;
+// Si la PC tiene placa de video usable, va por WebGL con el modelo «medium» (mejor). Si Chrome
+// dibuja por software (sin aceleración: «Microsoft Basic Render Driver»), va por WebAssembly, que
+// es ~40 veces más rápido que el modo CPU común, y con fotos grandes usa el modelo «slim» (3× más rápido).
+const MOTOR=[CDN+'@tensorflow/tfjs@4.11.0/dist/tf.min.js',CDN+'@tensorflow/tfjs-backend-wasm@4.11.0/dist/tf-backend-wasm.min.js',CDN+'@upscalerjs/default-model@1.0.0/dist/umd/index.min.js',CDN+'upscaler@1.0.0/dist/browser/umd/upscaler.min.js'];
+let motorP=null, upAct=null, motorTipo='';
+const cargarJS=src=>new Promise((ok,mal)=>{ const s=document.createElement('script'); s.src=src; s.crossOrigin='anonymous'; s.onload=ok; s.onerror=()=>{ s.remove(); mal(new Error('no se pudo descargar el mejorador. Revisá la conexión.')); }; document.head.appendChild(s); });
+async function motorMejora(esc,px){
+  if(!motorP) motorP=(async()=>{ for(const u of MOTOR) await cargarJS(u); const T=window.tf; T.wasm.setWasmPaths(CDN+'@tensorflow/tfjs-backend-wasm@4.11.0/dist/');
+    let ok=false; try{ ok=await T.setBackend('webgl'); await T.ready(); }catch(e){ ok=false; }
+    if(!ok||T.getBackend()!=='webgl'){ await T.setBackend('wasm'); await T.ready(); } motorTipo=T.getBackend(); console.log('[diseñar] mejorador con',motorTipo); })().catch(e=>{ motorP=null; throw e; });
+  await motorP;
+  const m=(motorTipo==='webgl'||px<=300000)?'medium':'slim', g=(m==='medium'?'ESRGANMedium':'ESRGANSlim')+esc+'x';
+  if(!window[g]) await cargarJS(CDN+'@upscalerjs/esrgan-'+m+'@1.0.0/dist/umd/models/esrgan-'+m+'/src/x'+esc+'/index.min.js');
+  if(upAct&&upAct.g===g) return upAct.up;
+  // Un solo modelo cargado a la vez: si no, TensorFlow choca con nombres de variables repetidos
+  if(upAct){ try{ await upAct.up.dispose(); }catch(e){} upAct=null; }
+  upAct={g,up:new window.Upscaler({model:window[g]})}; return upAct.up;
+}
+const achicar=async(s,max)=>{ const r=max/Math.max(s.width,s.height); return r>=1?s:createImageBitmap(s,{resizeWidth:Math.max(1,Math.round(s.width*r)),resizeHeight:Math.max(1,Math.round(s.height*r)),resizeQuality:'high'}); };
+function tieneAlfa(c){ const s=lienzo(Math.min(256,c.width),Math.min(256,c.height)), g=s.getContext('2d'); g.drawImage(c,0,0,s.width,s.height); const d=g.getImageData(0,0,s.width,s.height).data; s.width=0; for(let i=3;i<d.length;i+=4) if(d[i]<250) return true; return false; }
+function reemplazarImagen(o,n,et){ confirmar(); Object.assign(o,{img:n.img,pv:n.pv,w:n.w,h:n.h,src:n.src}); o.mej=et; if(o.t==='img') o.th=mini(n.pv); cambioHecho(); inspector(); }
+async function mejorarLocal(btn){
+  const o=elegida(); if(!o||!o.img||mejorando) return;
+  const lado=Math.max(o.w,o.h); let esc=escMj||(lado<=1000?4:2);
+  if(lado*esc>MAXMJ){ esc=2; if(lado*2>MAXMJ) return aviso('Esta imagen ya tiene '+o.w+' × '+o.h+' px: no le hace falta más resolución. Si se ve mal, probá «Mejorar con IA».','info'); }
+  mejorando=true; const tx=btn.textContent; btn.disabled=true; btn.textContent='Descargando el mejorador…';
+  let t1=null, t2=null;
+  try{
+    const up=await motorMejora(esc,o.w*o.h), T=window.tf, src=lienzo(o.w,o.h), sg=src.getContext('2d'), alfa=tieneAlfa(o.img);
+    // Con transparencia: se «corren» los colores del borde hacia afuera (si no, el modelo ve negro alrededor y deja halos)
+    if(alfa){ sg.filter='blur(6px)'; for(let i=0;i<4;i++) sg.drawImage(o.img,0,0); sg.filter='none'; }
+    sg.drawImage(o.img,0,0); btn.textContent='✨ 0 %'; const t0=performance.now();
+    if(motorTipo!=='webgl'&&o.w*o.h>600000) aviso('Tu Chrome no usa la placa de video, así que el mejorador va por el procesador: con esta foto puede tardar un minuto o dos. Podés seguir usando el panel.','info');
+    t1=await up.upscale(src,{output:'tensor',patchSize:96,padding:12,progress:p=>{ const s=(performance.now()-t0)/1000, f=p>.04?Math.round(s/p-s):0; btn.textContent='✨ '+Math.round(p*100)+' %'+(f>3?' · faltan ~'+f+' s':''); }});
+    t2=T.tidy(()=>t1.clipByValue(0,255).round().cast('int32'));
+    const out=lienzo(t2.shape[1],t2.shape[0]); await T.browser.toPixels(t2,out);
+    if(alfa){ const a=lienzo(out.width,out.height), ag=a.getContext('2d'); ag.imageSmoothingQuality='high'; ag.drawImage(o.img,0,0,a.width,a.height); const og=out.getContext('2d'); og.globalCompositeOperation='destination-in'; og.drawImage(a,0,0); a.width=0; }
+    src.width=0; const img=await createImageBitmap(out); out.width=0;
+    reemplazarImagen(o,{img,pv:await achicar(img,1400),w:img.width,h:img.height,src:undefined},'×'+esc);
+    aviso('✨ Mejorada ×'+esc+': ahora '+img.width+' × '+img.height+' px. Si no te convence, Ctrl+Z.','success');
+  }catch(e){ console.error('[diseñar] mejorar',e); aviso('No se pudo mejorar: '+(e&&e.message||e),'error'); }
+  finally{ try{ t1&&t1.dispose(); t2&&t2.dispose(); }catch(e){} mejorando=false; btn.disabled=false; btn.textContent=tx; }
+}
+const aBase64=b=>new Promise((ok,mal)=>{ const r=new FileReader(); r.onload=()=>ok(String(r.result).split(',')[1]||''); r.onerror=()=>mal(new Error('no se pudo leer la imagen')); r.readAsDataURL(b); });
+async function mejorarIA(btn){
+  const o=elegida(); if(!o||!o.img||mejorando) return;
+  const au=typeof window.getAstroAuth==='function'?window.getAstroAuth():null;
+  if(!au||!au.worker||!au.token) return aviso('Entrá con tu cuenta de Mercado Libre en el panel para usar la IA del worker','warn');
+  mejorando=true; const tx=btn.textContent; btn.disabled=true; btn.textContent='Preparando…';
+  try{
+    const r=Math.min(1,2048/Math.max(o.w,o.h)), c=lienzo(o.w*r,o.h*r), g=c.getContext('2d'); g.imageSmoothingQuality='high'; g.drawImage(o.img,0,0,c.width,c.height);
+    const alfa=tieneAlfa(c), b=await new Promise((ok,mal)=>c.toBlob(x=>x?ok(x):mal(new Error('sin memoria')),alfa?'image/png':'image/jpeg',.95)); c.width=0;
+    const pr=(modoIA==='A'?'Aplicá la MODALIDAD A (restauración de imagen plana).\n\n':modoIA==='B'?'Aplicá la MODALIDAD B (extracción del diseño desde el producto fotografiado).\n\n':'')+promptIA+'\n\nDevolvé únicamente la imagen resultante.';
+    btn.textContent='La IA está trabajando… (hasta 1 min)';
+    const res=await fetch(au.worker.replace(/\/+$/,'')+'/ai/imagen',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+au.token},
+      body:JSON.stringify({imagen:await aBase64(b),mime:b.type,prompt:pr,ratio:modoIA==='B'?215/94:modoIA==='A'?o.w/o.h:0})});
+    const d=await res.json().catch(()=>({}));
+    if(!res.ok||!d.ok){ if(d.details) console.warn('[diseñar] IA imagen:',d.details); throw new Error(d.error||('el worker respondió HTTP '+res.status+(res.status===404?' (¿actualizaste el worker a la v165?)':''))); }
+    const bin=atob(d.imagen), u8=new Uint8Array(bin.length); for(let i=0;i<bin.length;i++) u8[i]=bin.charCodeAt(i);
+    const n=await abrir(new Blob([u8],{type:d.mime||'image/png'}));
+    reemplazarImagen(o,n,'IA'); aviso('✨ Mejorada con IA ('+String(d.model||'').replace(/^google\//,'')+'): '+n.w+' × '+n.h+' px. Si no te gusta, Ctrl+Z.','success');
+  }catch(e){ console.error('[diseñar] IA',e); aviso('Mejorar con IA: '+e.message,'error'); }
+  finally{ mejorando=false; btn.disabled=false; btn.textContent=tx; }
+}
+const mejoraUI=o=>'<div class="dsep">Mejorar calidad</div><div class="df" style="margin-bottom:6px">'+boton('mejorar','✨ Mejorar','primary')+'<select data-mj aria-label="Aumento" style="width:auto"><option value="0">Automático</option><option value="2">× 2</option><option value="4">× 4</option></select></div>'+
+  '<p style="font-size:11.5px;color:#64748b;margin:0 0 8px">Gratis y en tu PC: sube la resolución y limpia ruido, pixelado y compresión sin inventar nada. Ahora: '+o.w+' × '+o.h+' px'+(o.mej?' · mejorada '+esc(o.mej):'')+'.</p>'+
+  '<details style="margin-bottom:10px;font-size:12px"><summary style="cursor:pointer">✨ Con IA y tu prompt (restaurar / extraer de taza)</summary><div style="margin-top:8px"><select data-mjm aria-label="Modo"><option value="auto">Que la IA detecte el caso</option><option value="A">Restaurar imagen plana</option><option value="B">Extraer el diseño de una taza fotografiada</option></select>'+
+  '<div class="df" style="margin:8px 0">'+boton('mejoraria','✨ Mejorar con IA')+boton('verprompt','Ver / editar prompt')+'</div><textarea data-mjp hidden style="min-height:170px;font-size:11px" aria-label="Prompt"></textarea>'+
+  '<p style="font-size:11px;color:#64748b;margin:0">Usa los modelos de imagen de Gemini (Nano Banana) por tu worker. Ningún proveedor los da gratis: hace falta la facturación de Google AI Studio activa o saldo en OpenRouter (centavos de dólar por imagen). El ✨ Mejorar de arriba es siempre gratis.</p></div></details>';
 async function rellenoFoto(file){ const l=elegida(); if(!l||l.t!=='texto') return; try{ l.rimg=await abrir(file); l.rel='foto'; cambioHecho(); inspector(); }catch(e){ aviso('No se pudo abrir esa imagen','error'); } }
 
 // ── Exportar ────────────────────────────────────────────────────────────────
@@ -60559,14 +60756,16 @@ function armar(){
   '#section-disenar .dl.off .dln,#section-disenar .dl.off .dli{opacity:.35}#section-disenar .dl.sa{box-shadow:0 -3px 0 #2563eb}#section-disenar .dl.sb{box-shadow:0 3px 0 #2563eb}#section-disenar .dlh{color:#94a3b8;cursor:grab;font-size:13px;line-height:1}'+
   '#section-disenar .dli{width:30px;height:30px;flex:none;border-radius:4px;object-fit:contain;background:repeating-conic-gradient(#e2e8f0 0 25%,#fff 0 50%) 0 0/8px 8px;display:inline-flex;align-items:center;justify-content:center;font:800 15px var(--font);color:#334155}'+
   '#section-disenar .dln{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#section-disenar .dl button{border:0;background:none;cursor:pointer;font-size:13px;padding:2px 4px;border-radius:4px;line-height:1}#section-disenar .dl button:hover{background:#e2e8f0}'+
+  '#section-disenar .dl button.dlk{border:1px solid #86efac;background:#dcfce7;min-width:30px;padding:3px 7px;border-radius:6px;display:inline-flex;align-items:center;justify-content:center}#section-disenar .dl button.dlk:hover{background:#bbf7d0}'+
+  '#section-disenar .dl button.dlk.si{border-color:#f87171;background:#fee2e2}#section-disenar .dl button.dlk.si:hover{background:#fecaca}#section-disenar .dl.lk{border-left:4px solid #dc2626}#section-disenar .dl.lk .dln{color:#991b1b}'+
   '#section-disenar .dsep{font:600 11px var(--font);color:#64748b;text-transform:uppercase;letter-spacing:.04em;margin:10px 0 6px}'+
   '@media(max-width:1180px){#section-disenar .dg{grid-template-columns:1fr}#section-disenar .dt{position:static}}</style>'+
   '<div class="df" style="margin-bottom:14px">'+boton('fotos','📷 Cargar fotos','primary')+boton('texto','🔤 Agregar texto')+boton('capa','🖼️ Agregar logo o PNG')+boton('abrirpdf','📂 Abrir PDF')+
-    '<span style="flex:1"></span>'+boton('deshacer','↩ Deshacer')+boton('rehacer','↪ Rehacer')+boton('vaciar','🗑️ Empezar de cero')+'<label class="dk"><input type="checkbox" id="dsn-esp">Espejado para sublimar</label>'+boton('exportar','⬇ PNG','primary')+boton('pdf','⬇ PDF editable','primary')+'</div>'+
+    '<span style="flex:1"></span>'+boton('deshacer','↩ Deshacer')+boton('rehacer','↪ Rehacer')+boton('vaciar','🗑️ Empezar de cero')+'<label class="dk"><input type="checkbox" id="dsn-esp">Espejado para sublimar</label>'+boton('exportar','⬇ PNG','primary')+boton('pdf','⬇ PDF por capas','primary')+'</div>'+
   '<div class="dg"><div class="dc dt"><div class="card"><canvas id="dsn-cv"></canvas><div class="df" style="margin-top:12px;justify-content:space-between;font-size:12.5px"><b id="dsn-msg" role="status"></b><span id="dsn-med"></span></div></div>'+
     '<div class="card"><h3>División</h3><div class="de" id="dsn-est"></div><p style="font-size:12px;margin-top:10px">Arrastrá cualquier línea de la plantilla para cambiar el tamaño de las fotos. Para mover una foto a otro lugar, arrastrala hasta esa celda: si está vacía pasa ahí y si tiene foto se intercambian. Horizontal rinde mejor con 2 o 3 fotos.</p></div>'+
     '<div class="card" id="dsn-tz" style="display:none"><div class="df" style="justify-content:center"><canvas id="dsn-taza" width="520" height="460" style="width:min(520px,100%);cursor:ew-resize;touch-action:none"></canvas></div><div class="df" style="justify-content:center;margin-top:10px">'+boton('g70','Lado izquierdo')+boton('g0','Frente')+boton('g-70','Lado derecho')+boton('bajartaza','⬇ Descargar vista')+'<label class="dk" id="dsn-tapaw">Tapa <select id="dsn-tapa" aria-label="Color de la tapa"><option value="negra">Negra</option><option value="blanca">Blanca</option></select></label></div></div></div>'+
-  '<div class="dc"><div class="card"><h3>Capas <span style="font-weight:400;color:#64748b;font-size:11.5px">· arriba = adelante · arrastrá para ordenar</span></h3><div id="dsn-capas" role="list"></div><details style="margin-top:8px;font-size:11.5px;color:#475569"><summary style="cursor:pointer">⌨ Atajos (como CorelDRAW)</summary><div style="line-height:1.65;margin-top:6px">Shift+clic: elegir varios · Ctrl+G agrupar · Ctrl+U desagrupar · Ctrl+D duplicar · Ctrl+C / Ctrl+X / Ctrl+V copiar, cortar y pegar · Ctrl+Z / Ctrl+Y deshacer y rehacer · Ctrl+A elegir todo · Ctrl+B ir a brillo · P centrar en la plantilla · C centrar ↔ · E centrar ↕ · Ctrl+RePág / AvPág subir y bajar · Shift+RePág / AvPág al frente y al fondo · Flechas: mover (con Shift, 5 mm) · Supr: quitar · Esc: soltar la selección</div></details></div><div class="card" id="dsn-ins"></div>'+
+  '<div class="dc"><div class="card"><h3>Capas <span style="font-weight:400;color:#64748b;font-size:11.5px">· arriba = adelante · arrastrá para ordenar · <span style="color:#15803d;white-space:nowrap">'+ICO_ABIER.replace('display:block','display:inline-block;vertical-align:-2px')+' libre</span> · <span style="color:#b91c1c;white-space:nowrap">'+ICO_CERR.replace('display:block','display:inline-block;vertical-align:-2px')+' bloqueada</span></span></h3><div id="dsn-capas" role="list"></div><details style="margin-top:8px;font-size:11.5px;color:#475569"><summary style="cursor:pointer">⌨ Atajos (como CorelDRAW)</summary><div style="line-height:1.65;margin-top:6px">Shift+clic: elegir varios · Ctrl+G agrupar · Ctrl+U desagrupar · Ctrl+D duplicar · Ctrl+C / Ctrl+X / Ctrl+V copiar, cortar y pegar · Ctrl+Z / Ctrl+Y deshacer y rehacer · Ctrl+A elegir todo · Ctrl+B ir a brillo · P centrar en la plantilla · C centrar ↔ · E centrar ↕ · Ctrl+RePág / AvPág subir y bajar · Shift+RePág / AvPág al frente y al fondo · Flechas: mover (con Shift, 5 mm) · Supr: quitar · Esc: soltar la selección</div></details></div><div class="card" id="dsn-ins"></div>'+
     '<div class="card"><h3>Medida y fotos</h3><select id="dsn-medida" aria-label="Medida">'+MEDIDAS.map(m=>'<option value="'+m[0]+'">'+m[1]+'</option>').join('')+'</select>'+
       '<div class="df" id="dsn-otra" style="margin-top:8px"><input type="number" id="dsn-w" min="20" max="500" aria-label="Ancho en mm"> × <input type="number" id="dsn-h" min="20" max="500" aria-label="Alto en mm"> mm</div>'+
       '<div style="height:10px"></div>'+rango('d','n','Cantidad',0,MAXN,1)+'<div class="df">'+tilde('v','guias','Guías')+tilde('v','taza','Ver montaje (taza / botella)')+'</div></div>'+
@@ -60579,16 +60778,17 @@ function armar(){
 function inspector(){
   const o=elegida(), c=$('ins'); let h;
   if(!o) h='<h3>Elemento elegido</h3><p style="font-size:12.5px">Cargá tus fotos, arrastralas acá o pegalas con Ctrl+V. Después tocá una foto o un texto para editarlo, o elegilo en Capas.</p>';
-  else if(sel.t==='foto') h='<h3>Foto '+(sel.i+1)+(sel.i?'':' · principal')+'</h3>'+rango('s','z','Zoom',1,4,.01,'×')+rango('s','rot','Girar',-180,180,1,'°')+'<div class="dsep">Ajustes de esta foto</div>'+rango('s','op','Opacidad',0,100,1,'%')+rango('s','br','Brillo',0,200,1,'%')+rango('s','co','Contraste',0,200,1,'%')+rango('s','sa','Saturación',0,200,1,'%')+rango('s','hue','Matiz',-180,180,1,'°')+rango('s','bl','Desenfoque',0,8,.1,' mm')+'<div style="margin:4px 0 10px"><label class="dr" style="margin:0"><span>Fusión</span>'+lista('s','fus',FUSION)+'<span></span></label></div>'+
+  else if(sel.t==='foto') h='<h3>Foto '+(sel.i+1)+(sel.i?'':' · principal')+'</h3>'+rango('s','z','Zoom',.1,4,.01,'×')+'<div class="df" style="margin:-2px 0 8px">'+boton('encajar','⤢ Encajar entera')+boton('llenar','⬛ Llenar el espacio')+'</div>'+rango('s','rot','Girar',-180,180,1,'°')+mejoraUI(o)+'<div class="dsep">Ajustes de esta foto</div>'+rango('s','op','Opacidad',0,100,1,'%')+rango('s','br','Brillo',0,200,1,'%')+rango('s','co','Contraste',0,200,1,'%')+rango('s','sa','Saturación',0,200,1,'%')+rango('s','hue','Matiz',-180,180,1,'°')+rango('s','bl','Desenfoque',0,8,.1,' mm')+'<div style="margin:4px 0 10px"><label class="dr" style="margin:0"><span>Fusión</span>'+lista('s','fus',FUSION)+'<span></span></label></div>'+
     '<div class="df">'+boton('reset','Restablecer ajustes')+boton('cambiar','Cambiar')+boton('intercambiar','Intercambiar')+(sel.i?boton('principal','Hacer principal'):'')+boton('espejar','Espejar')+boton('borrar','Quitar','danger')+'</div>';
   else if(o.t==='texto'){ const op=f=>'<option value="'+esc(f)+'">'+esc(f)+'</option>';
     h='<h3>Texto</h3><textarea data-s="txt" aria-label="Texto"></textarea><div style="margin:8px 0"><select data-s="font" aria-label="Tipografía">'+(propias.length?'<optgroup label="Mis tipografías">'+propias.map(op).join('')+'</optgroup>':'')+'<optgroup label="Google">'+Object.keys(FUENTES).map(op).join('')+'</optgroup></select></div>'+
     '<div class="df" style="margin-bottom:10px">'+boton('fuentespc','Usar las de mi PC')+boton('subirfuente','Subir fuente')+'</div>'+rango('s','size','Tamaño',3,90,.5,' mm')+rango('s','arco','Curvar',-300,300,5,'°')+rango('s','rot','Girar',-180,180,1,'°')+rango('s','sep','Espaciado',-10,60,1,'%')+rango('s','inter','Interlínea',70,200,1,'%')+rango('s','bor','Contorno',0,4,.1,' mm')+rango('s','bor2','Contorno 2',0,4,.1,' mm')+rango('s','op','Opacidad',0,100,1,'%')+'<div style="margin:4px 0 10px"><label class="dr" style="margin:0"><span>Fusión</span>'+lista('s','fus',FUSION)+'<span></span></label></div>'+
     '<div class="dsep">Relleno</div><div style="margin-bottom:8px">'+lista('s','rel',[['color','Color liso'],['degrade','Degradé'],['foto','Foto dentro del texto']])+'</div><div class="df" style="margin-bottom:8px">'+color('s','col',o.rel==='degrade'?'Color 1':'Color')+(o.rel==='degrade'?color('s','col2','Color 2')+lista('s','gdir',[['v','↕ Vertical'],['h','↔ Horizontal'],['d','↘ Diagonal']]):'')+(o.rel==='foto'?boton('rellfoto',o.rimg?'Cambiar foto':'📷 Elegir foto'):'')+'</div><div class="df" style="margin-bottom:8px">'+color('s','cbor','Contorno')+color('s','cbor2','Contorno 2')+'</div><div class="df" style="margin-bottom:10px">'+tilde('s','neg','Negrita')+tilde('s','ita','Cursiva')+tilde('s','may','Mayúsculas')+tilde('s','som','Sombra')+'</div><div style="margin-bottom:10px">'+lista('s','ali',[['center','Centrado'],['left','A la izquierda'],['right','A la derecha']])+'</div>'; }
-  else h='<h3>'+esc(o.nom||'Logo o PNG')+'</h3>'+rango('s','size','Ancho',3,Math.ceil(Math.max(60,D.wmm*1.5,o.size)),.5,' mm')+rango('s','rot','Girar',-180,180,1,'°')+'<div class="dsep">Recortar</div>'+rango('s','cl','Izquierda',0,92,1,'%')+rango('s','cr','Derecha',0,92,1,'%')+rango('s','ct','Arriba',0,92,1,'%')+rango('s','cb','Abajo',0,92,1,'%')+((o.cl||o.cr||o.ct||o.cb)?'<div class="df" style="margin-bottom:8px">'+boton('sincrop','Quitar recorte')+'</div>':'')+'<div class="dsep">Ajustes de esta imagen</div>'+rango('s','op','Opacidad',0,100,1,'%')+rango('s','br','Brillo',0,200,1,'%')+rango('s','co','Contraste',0,200,1,'%')+rango('s','sa','Saturación',0,200,1,'%')+rango('s','hue','Matiz',-180,180,1,'°')+rango('s','bl','Desenfoque',0,8,.1,' mm')+'<div style="margin:4px 0 10px"><label class="dr" style="margin:0"><span>Fusión</span>'+lista('s','fus',FUSION)+'<span></span></label></div>'+'<div class="df" style="margin-bottom:10px">'+tilde('s','som','Sombra')+boton('espejar','Espejar')+boton('reset','Restablecer ajustes')+boton('usarfondo','🧱 Usar como fondo')+'</div>';
+  else h='<h3>'+esc(o.nom||'Logo o PNG')+'</h3>'+rango('s','size','Ancho',1,Math.ceil(Math.max(60,D.wmm*1.5,o.size)),.5,' mm')+rango('s','rot','Girar',-180,180,1,'°')+'<div class="dsep">Recortar</div>'+rango('s','cl','Izquierda',0,92,1,'%')+rango('s','cr','Derecha',0,92,1,'%')+rango('s','ct','Arriba',0,92,1,'%')+rango('s','cb','Abajo',0,92,1,'%')+((o.cl||o.cr||o.ct||o.cb)?'<div class="df" style="margin-bottom:8px">'+boton('sincrop','Quitar recorte')+'</div>':'')+mejoraUI(o)+'<div class="dsep">Ajustes de esta imagen</div>'+rango('s','op','Opacidad',0,100,1,'%')+rango('s','br','Brillo',0,200,1,'%')+rango('s','co','Contraste',0,200,1,'%')+rango('s','sa','Saturación',0,200,1,'%')+rango('s','hue','Matiz',-180,180,1,'°')+rango('s','bl','Desenfoque',0,8,.1,' mm')+'<div style="margin:4px 0 10px"><label class="dr" style="margin:0"><span>Fusión</span>'+lista('s','fus',FUSION)+'<span></span></label></div>'+'<div class="df" style="margin-bottom:10px">'+tilde('s','som','Sombra')+boton('espejar','Espejar')+boton('reset','Restablecer ajustes')+boton('usarfondo','🧱 Usar como fondo')+'</div>';
   if(o&&sel.t==='capa'){ const n=selIds().length, gr=selCapas().some(l=>l.grp); if(n>1||gr) h='<div class="dsep" style="color:#2563eb">'+(n>1?n+' elementos elegidos':'')+(gr?' · 🔗 agrupados':'')+'</div><div class="df" style="margin-bottom:8px">'+(n>1?boton('agrupar','🔗 Agrupar (Ctrl+G)'):'')+(gr?boton('desagrupar','Desagrupar (Ctrl+U)'):'')+'</div><p style="font-size:11.5px;color:#64748b;margin-bottom:10px">Mover, ordenar, centrar, opacidad, fusión y ajustes se aplican a todos los elegidos. Abajo ves el marcado en azul fuerte.</p>'+h; }
   if(o&&sel.t==='capa') h+='<div class="dsep">Orden</div><div class="df" style="margin-bottom:10px">'+boton('frente','⤒ Al frente')+boton('subir','▲ Subir')+boton('bajar','▼ Bajar')+boton('fondo','⤓ Al fondo')+'</div><div class="df">'+boton('centrar','⊕ Centrar (P)')+boton('centrarx','↔ Centrar (C)')+boton('centrary','↕ Centrar (E)')+'</div><div class="df" style="margin-top:8px">'+boton('duplicar','Duplicar (Ctrl+D)')+boton('borrar','Quitar','danger')+'</div>'+(o.bloq?'<p style="font-size:12px;margin-top:8px;color:#b45309">🔒 Bloqueada: no se puede tocar ni mover en el diseño. Desbloqueala en Capas.</p>':'');
   c.innerHTML=h; valores(); capasUI();
+  const q=x=>c.querySelector(x); if(q('[data-mj]')) q('[data-mj]').value=String(escMj); if(q('[data-mjm]')) q('[data-mjm]').value=modoIA;
 }
 function valores(){
   const o=elegida(), V={guias,taza};
@@ -60608,9 +60808,9 @@ function capasUI(){ const c=$('capas'); if(!c) return;
   const ids=new Set(selIds());
   c.innerHTML=D.capas.slice().reverse().map(l=>{ const pl=l.t==='plantilla', on=pl?sel.t==='foto':ids.has(l.id);
     const ic=pl?'<span class="dli">▦</span>':l.t==='texto'?'<span class="dli">T</span>':'<img class="dli" src="'+l.th+'" alt="">';
-    return '<div class="dl'+(on?' on':'')+(l.oculto?' off':'')+'" role="listitem" draggable="true" data-c="'+l.id+'" title="Tocá para elegir · arrastrá para cambiar el orden"><span class="dlh" aria-hidden="true">⠿</span>'+ic+'<span class="dln">'+(l.grp?'🔗 ':'')+esc(nombreCapa(l))+'</span>'+
+    return '<div class="dl'+(on?' on':'')+(l.oculto?' off':'')+(l.bloq?' lk':'')+'" role="listitem" draggable="true" data-c="'+l.id+'" title="Tocá para elegir · arrastrá para cambiar el orden"><span class="dlh" aria-hidden="true">⠿</span>'+ic+'<span class="dln">'+(l.grp?'🔗 ':'')+esc(nombreCapa(l))+'</span>'+
       (pl?'':'<button type="button" data-cv="'+l.id+'" title="'+(l.oculto?'Mostrar':'Ocultar')+'" aria-label="'+(l.oculto?'Mostrar':'Ocultar')+'">'+(l.oculto?'🚫':'👁')+'</button>')+
-      '<button type="button" data-cb="'+l.id+'" title="'+(l.bloq?'Desbloquear':'Bloquear: no se toca ni se mueve en el diseño'+(pl?' (los toques pasan a lo que está debajo)':''))+'" aria-label="'+(l.bloq?'Desbloquear':'Bloquear')+'">'+(l.bloq?'🔒':'🔓')+'</button></div>'; }).join(''); }
+      '<button type="button" class="dlk'+(l.bloq?' si':'')+'" data-cb="'+l.id+'" title="'+(l.bloq?'BLOQUEADA · tocá para desbloquear':'Libre · tocá para bloquear: no se toca ni se mueve en el diseño'+(pl?' (los toques pasan a lo que está debajo)':''))+'" aria-label="'+(l.bloq?'Bloqueada: desbloquear':'Libre: bloquear')+'" aria-pressed="'+!!l.bloq+'">'+(l.bloq?ICO_CERR:ICO_ABIER)+'</button></div>'; }).join(''); }
 function ordenar(o,a){ confirmar(); const L=D.capas, s=new Set(sel.t==='capa'&&selIds().includes(o.id)?selIds():[o.id]);
   if(a==='frente'||a==='fondo'){ const m=L.filter(l=>s.has(l.id)), r=L.filter(l=>!s.has(l.id)); D.capas=a==='frente'?r.concat(m):m.concat(r); }
   else if(a==='subir'){ for(let i=L.length-2;i>=0;i--) if(s.has(L[i].id)&&!s.has(L[i+1].id)) [L[i],L[i+1]]=[L[i+1],L[i]]; }
@@ -60657,6 +60857,11 @@ function accion(a,btn){
   else if(a==='espejar'){ o.esp=!o.esp; cambioHecho(); } else if(a==='borrar') borrar();
   else if(a==='reset'){ Object.assign(o,AJ0); cambioHecho(); inspector(); }
   else if(a==='rellfoto') $('fr').click(); else if(a==='sincrop'){ o.cl=o.cr=o.ct=o.cb=0; cambioHecho(); inspector(); }
+  else if(a==='mejorar') mejorarLocal(btn); else if(a==='mejoraria') mejorarIA(btn);
+  else if(a==='verprompt'){ const t=root().querySelector('[data-mjp]'); if(t){ t.hidden=!t.hidden; if(!t.hidden){ t.value=promptIA; t.focus(); } } }
+  else if((a==='encajar'||a==='llenar')&&sel.t==='foto'){ const c=celda(sel.i); if(c){ confirmar(); o.x=o.y=.5;
+    if(a==='llenar') o.z=1; else { const b=c.bx, an=o.rot*Math.PI/180, co=Math.abs(Math.cos(an)), si=Math.abs(Math.sin(an)), k0=Math.max((b.w*co+b.h*si)/o.w,(b.w*si+b.h*co)/o.h), kf=Math.min(b.w/(o.w*co+o.h*si),b.h/(o.w*si+o.h*co)); o.z=clamp(Math.floor(kf/k0*1000)/1000,.1,4); }
+    cambioHecho(); inspector(); } }
   else if(sel.t!=='capa') return;
   else if(a==='centrar'||a==='centrarx'||a==='centrary') centrarSel(a==='centrar'?'xy':a==='centrarx'?'x':'y'); else if(a==='agrupar') agrupar(); else if(a==='desagrupar') desagrupar(); else if(/^(frente|subir|bajar|fondo)$/.test(a)) ordenar(o,a);
   else if(a==='usarfondo'&&o.t==='img'){ o.rot=0; o.x=o.y=.5; o.size=Math.ceil(Math.max(D.wmm,D.hmm*o.w/o.h)*10+1)/10; ordenar(o,'fondo'); o.bloq=true; cambioHecho(); inspector();
@@ -60688,6 +60893,7 @@ function eventos(){
     const b=e.target.closest('[data-a]'), s=e.target.closest('[data-e]'); if(b) accion(b.dataset.a,b);
     else if(s){ const E=ESTILOS[s.dataset.e]; D.est=s.dataset.e; D.ta=E[2]; D.tb=E[3]; D.cuts={}; cambioHecho(); estilos(); valores(); r.querySelector('[data-e="'+D.est+'"]').focus(); } });
   r.addEventListener('input',e=>{ const t=e.target, s=t.dataset, v=t.type==='checkbox'?t.checked:t.type==='range'?+t.value:t.value;
+    if('mj' in s){ escMj=+t.value||0; return; } if('mjm' in s){ modoIA=t.value; return; } if('mjp' in s){ promptIA=t.value; return; }
     if(t===$('esp')){ espejo=t.checked; return; }
     if(t===$('w')||t===$('h')){ cambiarMedida(+$('w').value,+$('h').value); return; }
     if(t===$('medida')){ if(v==='otra'){ t.dataset.otra='1'; valores(); } else{ delete t.dataset.otra; cambiarMedida(...v.split('x').map(Number)); } return; }
@@ -60719,7 +60925,7 @@ function eventos(){
     if(a.m==='capa'){ let dx=(p[0]-a.p[0])/W, dy=(p[1]-a.p[1])/H; const u=7*W/cv.clientWidth; iman={}; if(!e.altKey){ if(Math.abs(a.c[0]+dx-.5)*W<u){ dx=.5-a.c[0]; iman.x=1; } if(Math.abs(a.c[1]+dy-.5)*H<u){ dy=.5-a.c[1]; iman.y=1; } } a.ini.forEach(([l,x,y])=>{ l.x=clamp(x+dx,-.1,1.1); l.y=clamp(y+dy,-.1,1.1); }); cambioHecho(); }
     else if(a.m==='foto'&&o){ const hd=tocarPlantilla(p,W/cv.clientWidth);
       if(hd&&!hd.corte){ if(hd.celda!==a.id){ if(!a.mov){ a.mov=true; o.x=a.x0; o.y=a.y0; } if(a.dest!==hd.celda){ a.dest=hd.celda; ver(); } cv.style.cursor='grabbing'; return; } if(a.mov){ a.mov=false; a.dest=-1; a.p=p; ver(); return; } }
-      if(a.mov) return; const z=marcoFoto(o,celda(sel.i).bx), dx=p[0]-a.p[0], dy=p[1]-a.p[1], lx=dx*Math.cos(z.a)+dy*Math.sin(z.a), ly=dy*Math.cos(z.a)-dx*Math.sin(z.a); if(z.rx>1) o.x=clamp(o.x-lx/z.rx,0,1); if(z.ry>1) o.y=clamp(o.y-ly/z.ry,0,1); a.p=p; cambioHecho(); }
+      if(a.mov) return; const z=marcoFoto(o,celda(sel.i).bx), dx=p[0]-a.p[0], dy=p[1]-a.p[1], lx=dx*Math.cos(z.a)+dy*Math.sin(z.a), ly=dy*Math.cos(z.a)-dx*Math.sin(z.a); if(Math.abs(z.rx)>1) o.x=clamp(o.x-lx/z.rx,0,1); if(Math.abs(z.ry)>1) o.y=clamp(o.y-ly/z.ry,0,1); a.p=p; cambioHecho(); }
     else if(a.m==='corte'){ const k=a.s.k, v=k[0]==='x', q=geo.inv(p[0],p[1]); let lo=0, hi=1; geo.cells.forEach(c=>{ if((v?c.r:c.b)===k) lo=Math.max(lo,v?c.x0:c.y0); if((v?c.l:c.t)===k) hi=Math.min(hi,v?c.x1:c.y1); }); D.cuts[k]=clamp(v?q[0]/W:q[1]/H,lo+.05,hi-.05); cambioHecho(); } });
   const fin=()=>{ if(!arrastre) return; const a=arrastre; arrastre=null; iman=null;
     if(a.m==='foto'&&a.mov&&a.dest>=0){ if(D.fotos[a.dest]) intercambiar(a.id,a.dest); else{ D.fotos[a.dest]=D.fotos[a.id]; D.fotos[a.id]=undefined; sel={t:'foto',i:a.dest}; cambioHecho(); inspector(); } }
