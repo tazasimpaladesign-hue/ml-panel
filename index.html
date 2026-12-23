@@ -1031,7 +1031,7 @@ input::placeholder,textarea::placeholder{color:#6b7280}
 <nav id="sidebar">
   <div class="sb-logo">
     <div class="sb-icon">ML</div>
-    <div><div class="sb-title">Panel Maestro Pro</div><div class="sb-ver">v344 · Argentina </div></div>
+    <div><div class="sb-title">Panel Maestro Pro</div><div class="sb-ver">v345 · Argentina </div></div>
   </div>
   <a class="sb-store" href="#dashboard" onclick="showSection('dashboard');return false;">
     <div><div class="sb-store-name" id="sb-store">Tu Tienda</div><div class="sb-store-sub"><div class="online-dot"></div>Conectado</div></div>
@@ -5776,7 +5776,7 @@ const WORKER = APP_CONFIG.WORKER;
 // Misma lista que panelRutaPrivada() del worker.
 // ═══════════════════════════════════════════════════════════════════════════
 (function(){
-  const PRIV = /^\/(api\/(cta|guia-pedido|combos|reglas|telegram\/|ml-dimensions\/|woo\/|wa-log|wa-templates)|woo\/|woo-seo-cache|webhook\/whatsapp\/)/;
+  const PRIV = /^\/(api\/(cta|guia-pedido|combos|reglas|telegram\/|ml-dimensions\/|woo\/|wa-log|wa-templates)|woo\/|woo-seo-cache|webhook\/whatsapp\/|dsn\/)/;
   const raw = window.fetch.bind(window);
   const tk = () => { try { return token || ''; } catch (e) { return ''; } };
   let renovando = null;
@@ -33439,7 +33439,7 @@ const titles={
   'perso-wa':['🎨 Personalizadas WA','Pedidos de diseño de la guía interactiva · clientes por WhatsApp'],
   cta:['💼 Cuenta Impala Design','Contabilidad: ingresos, egresos, stock y rentabilidad · ML + Woo + WA + manual'],
   economia:['💰 Economía','Gastos fijos, servicios, impuestos y pagos del hogar y el negocio'],
-  disenar:['🖌️ Diseñar','Plantillas de fotos y texto a 300 DPI · no guarda nada: descargá el PNG o el PDF por capas al terminar'],
+  disenar:['🖌️ Diseñar','Plantillas a 300 DPI y montajes en tus productos · los diseños no se guardan: descargá el PNG o el PDF por capas al terminar'],
   proveedores:['🏭 Proveedores','Agenda de contactos de proveedores · sincronizada en todas las PCs'],
   'respaldo-cuenta':['🛟 RESPALDO CUENTA','Respaldo, recuperación y migración de publicaciones de Mercado Libre'],
   publicaciones:['📦 Publicaciones','Gestión de tu catálogo'],
@@ -60149,7 +60149,10 @@ function _hpGuardar(){
 //        el objeto = girar.
 // v344 · 🧩 Mockups de Photoshop: el PSD se lee acá, el diseño entra en cada objeto inteligente con su malla,
 //        máscaras, sombras y brillos; varios productos a la vez, ajuste por taza y descarga de todos juntos.
-// Todo pasa en la memoria de esta pestaña: no usa localStorage, IndexedDB, KV ni
+// v345 · Montajes por producto y vista (librería nueva: 7 productos), interior y asa de color con colores
+//        guardados, capas de ajuste de Photoshop, el diseño nuevo siempre por delante de los viejos del PSD,
+//        montajes debajo de las herramientas y todo sincronizado entre PCs por el worker (v166, /dsn/*).
+// Los diseños pasan sólo en la memoria de esta pestaña (los montajes y colores sí se guardan): no usan localStorage, IndexedDB, KV ni
 // el Worker. Las fotos no se suben a ningún lado. Al recargar el panel se borra.
 // Lo único que sale a internet son las tipografías de Google, cuando se eligen, el motor
 // del mejorador (se descarga de jsDelivr la primera vez que se usa), el modelo de «Quitar fondo»
@@ -60166,7 +60169,7 @@ const clamp = (v,a,b) => Math.min(b, Math.max(a, v));
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const aviso = (m,t) => { if(typeof showToast === 'function') showToast(m, t||'info'); };
 
-const MEDIDAS = [['215x96','Taza · 215 × 96 mm'],['233x140','Botella · 233 × 140 mm'],['100x100','Cuadrado · 100 × 100 mm'],['210x297','A4 vertical · 210 × 297 mm'],['297x210','A4 horizontal · 297 × 210 mm'],['otra','Otra medida…']];
+const MEDIDAS = [['215x96','Cerámica, mágica, color y jarro · 215 × 96 mm'],['215x93','Taza plástica · 215 × 93 mm'],['215x110','Chop · 215 × 110 mm'],['233x140','Botella · 233 × 140 mm'],['100x100','Cuadrado · 100 × 100 mm'],['210x297','A4 vertical · 210 × 297 mm'],['297x210','A4 horizontal · 297 × 210 mm'],['otra','Otra medida…']];
 // [nombre, dibujo, inclinación de cortes verticales, de horizontales]
 const ESTILOS = {
   diagonal:['Diagonal','centro',10,0], recto:['Recto','centro',0,0], vertical:['Vertical','cols',0,0],
@@ -60179,7 +60182,8 @@ const FUENTES = {'Montserrat':1,'Poppins':1,'Oswald':1,'Playfair Display':1,'Cin
 const propias = [];          // fuentes cargadas de archivo o de la PC
 const pedidas = {};          // promesas de fuentes de Google ya pedidas
 
-const nuevo = () => ({ mk:{}, wmm:215, hmm:96, n:7, est:'diagonal', ta:10, tb:0, cuts:{},
+let MC={mci:'#111111',mca:'#111111',mcu:true};   // último color usado en la taza de color
+const nuevo = () => ({ mk:{}, ...MC, wmm:215, hmm:96, n:7, est:'diagonal', ta:10, tb:0, cuts:{},
   union:'solida', lw:0.8, lc:'#ffffff', lc2:'#d4a24c', sombra:true, suave:6, marco:0,
   tono:'none', tonoI:100, bg:'#ffffff', bg2:'#ffffff', fon:false, celdas:{}, csl:'#140c14', fotos:[], capas:[{t:'plantilla',id:0}] });
 // v341 · Candado dibujado: el emoji abierto y el cerrado se ven casi iguales en Windows
@@ -60427,8 +60431,8 @@ function acomodar(){
   const r=root(), ap=$('app'), w=ap.clientWidth; if(!w) return false;
   let top=0; for(let e=ap;e;e=e.offsetParent) top+=e.offsetTop; ap.style.height=Math.max(520,innerHeight-top-22)+'px';
   const m=w>=1480?'ancho':w<860?'angosto':'normal';
-  if(m!==disp){ disp=m; ap.className='dapp '+m; const T=['tz','aj','pila','lin','div'], pon=(id,l)=>l.forEach(x=>$(id).append($(x)));
-    if(m==='ancho'){ pon('izq',['pila','lin']); pon('der',['cap0','ins']); pon('dock',['tz','aj','div']); }
+  if(m!==disp){ disp=m; ap.className='dapp '+m; const T=['aj','pila','lin','div','tz'], pon=(id,l)=>l.forEach(x=>$(id).append($(x)));
+    if(m==='ancho'){ pon('izq',['pila','lin','div']); pon('der',['cap0','ins']); pon('dock',['aj','tz']); }
     else if(m==='normal'){ pon('der',['cap0','ins']); pon('dock',T); }
     else pon('dock',['cap0','ins',...T]); }
   const lz=$('lz'), libre=$('dock').getBoundingClientRect().bottom-lz.getBoundingClientRect().top-($('dock').getBoundingClientRect().top-lz.getBoundingClientRect().bottom);
@@ -60910,11 +60914,12 @@ const mejoraUI=o=>'<div class="dsep">Mejorar calidad</div><div class="df" style=
 async function rellenoFoto(file){ const l=elegida(); if(!l||l.t!=='texto') return; try{ l.rimg=await abrir(file); l.rel='foto'; cambioHecho(); inspector(); }catch(e){ aviso('No se pudo abrir esa imagen','error'); } }
 
 // ── v344 · 🧩 MOCKUPS DE PHOTOSHOP ────────────────────────────────────────────
-// Lee el PSD en esta PC (ag-psd, MIT): capas, máscaras, recortes, modos de fusión y la malla de deformación
-// de cada objeto inteligente. En lugar de la plantilla que trae adentro va el diseño actual. De cada PSD se
-// guarda sólo lo necesario (capas ya recortadas en WebP) en este Chrome (IndexedDB «dsn-mockups»); los
-// diseños siguen sin guardarse. Si en el repo hay un «mockups-impala.json» junto al panel, se carga solo.
-const AGPSD=CDN+'ag-psd@34.2.8/dist/bundle.js', MKJSON='mockups-impala.json';
+// Lee el PSD en esta PC (ag-psd, MIT): capas, máscaras, recortes, modos de fusión, capas de ajuste y la malla de
+// deformación de cada objeto inteligente. En lugar de la plantilla que trae adentro va el diseño actual, siempre
+// por delante de los diseños viejos que hayan quedado en el objeto. De cada PSD se guarda sólo lo necesario
+// (capas recortadas en WebP) en este Chrome (IndexedDB «dsn-montajes») y en el worker (/dsn/*), que es lo que
+// comparten todas las PC: montajes, colores guardados, elegidos y opciones.
+const AGPSD=CDN+'ag-psd@34.2.8/dist/bundle.js', MKJSON='montajes-impala.json';
 let mocks=[], mkOn=new Set(), mkF=null, mkListo=null, mkT=0, mkFirma='', mkOcup=false, mkDib=true, mkArr=null, mkErr={};
 const MK0={x:0,y:0,w:100,h:100}, mkAj=(m,s)=>({...MK0,...((D.mk||{})[m]||{})[s]});
 function ponerMk(m,s,v){ const a={...(D.mk||{})}; a[m]={...(a[m]||{}),[s]:{...mkAj(m,s),...v}}; D.mk=a; cambioHecho(); }
@@ -60947,19 +60952,27 @@ function mapaMalla(n,k,W0,H0){
   for(let i=0;i<N;i++) for(let j=0;j<N;j++){ const g=i*(N+1)+j, t=(a,b)=>[(j+a)/N,(i+b)/N]; tri(P[g],P[g+1],P[g+N+2],t(0,0),t(1,0),t(1,1)); tri(P[g],P[g+N+2],P[g+N+1],t(0,0),t(1,1),t(0,1)); }
   for(let i=0;i<q.length;i++) if(q[i]){ u[i]/=q[i]; v[i]/=q[i]; } return {x:X,y:Y,w,h,u,v,q,SS}; }
 const imgDe=src=>{ const i=new Image(); i.src=src; return i.decode().then(()=>i); };
-async function capaBit(n,k){ if(n._k!==k){ const im=n._im||(n._im=await imgDe(n.src)), x=Math.floor(n.x*k), y=Math.floor(n.y*k), w=Math.ceil((n.x+n.w)*k)-x, h=Math.ceil((n.y+n.h)*k)-y, c=lienzo(w,h), g=c.getContext('2d',{willReadFrequently:true}); g.imageSmoothingQuality='high'; g.drawImage(im,n.x*k-x,n.y*k-y,n.w*k,n.h*k); n._b={x,y,w,h,d:g.getImageData(0,0,w,h).data}; n._k=k; } return n._b; }
+// Las imágenes decodificadas no quedan en memoria: con todos los montajes a la vez serían varios GB
+const soltarMk=m=>m.capas.forEach(n=>{ n._b=n._m=n._k=n._mk=n._im=undefined; if(n.m) n.m._b=n.m._k=n.m._im=undefined; });
+const colorMk=q=>q==='asa'&&!D.mcu?D.mca:D.mci;
+function pintarCapa(L,hex,ado){ const v=parseInt((hex||'#111111').slice(1),16)||0, c=new Uint8ClampedArray([v>>16&255,v>>8&255,v&255,255]), d=new Uint8ClampedArray(L.d); if(ado) convertir(c,true); for(let i=0;i<d.length;i+=4) if(d[i+3]){ d[i]=c[0]; d[i+1]=c[1]; d[i+2]=c[2]; } return {...L,d}; }
+// Capa de ajuste: n.l = tabla de 256 (o una por canal), n.v = intensidad de color (vibrance)
+function ajustar(L,n){ const d=L.d, o=n.o; if(n.l){ const T=n._t||(n._t=(Array.isArray(n.l[0])?n.l:[n.l,n.l,n.l]).map(t=>Float32Array.from(t))); for(let i=0;i<d.length;i+=4){ if(!d[i+3]) continue; for(let z=0;z<3;z++) d[i+z]+=(T[z][d[i+z]]-d[i+z])*o; } }
+  if(n.v) for(let i=0;i<d.length;i+=4){ if(!d[i+3]) continue; const r=d[i], g=d[i+1], b=d[i+2], M=Math.max(r,g,b), y=(r+g+b)/3, s=M?(M-Math.min(r,g,b))/M:0, f=1+n.v*o*(1-s); d[i]=y+(r-y)*f; d[i+1]=y+(g-y)*f; d[i+2]=y+(b-y)*f; } }
+async function capaBit(n,k){ if(n._k!==k){ const im=await imgDe(n.src), x=Math.floor(n.x*k), y=Math.floor(n.y*k), w=Math.ceil((n.x+n.w)*k)-x, h=Math.ceil((n.y+n.h)*k)-y, c=lienzo(w,h), g=c.getContext('2d',{willReadFrequently:true}); g.imageSmoothingQuality='high'; g.drawImage(im,n.x*k-x,n.y*k-y,n.w*k,n.h*k); n._b={x,y,w,h,d:g.getImageData(0,0,w,h).data}; n._k=k; } return n._b; }
 // Lo que hay dentro del objeto inteligente: blanco + el diseño en su lugar (con los ajustes) + lo que lleve encima
 async function interior(n,pl,k,aj,ado){
   const ki=clamp(Math.abs(n.q[2]-n.q[0])*k/n.W*1.2,.1,2.5), c=lienzo(n.W*ki,n.H*ki), g=c.getContext('2d',{willReadFrequently:true}); g.fillStyle='#fff'; g.fillRect(0,0,c.width,c.height); g.imageSmoothingQuality='high';
   const [x0,y0,x1,y1,,,x3,y3]=n.bx, sx=Math.sign(n.q[2]-n.q[0])||1, sy=Math.sign(n.q[7]-n.q[1])||1, rel=(W/H)/n.pr, r=Math.abs(rel-1)<.03?1:rel; g.save(); g.scale(ki,ki); g.translate(n.W/2+sx*aj.x/100*n.W,n.H/2+sy*aj.y/100*n.H); g.scale(aj.w/100,aj.h/100); g.translate(-n.W/2,-n.H/2);
-  g.transform((x1-x0)*r,(y1-y0)*r,x3-x0,y3-y0,x0,y0); g.drawImage(pl,0,0,1,1); g.restore();
+  // Si la plantilla es de otra medida (una de taza en un chop), se conserva el alto y queda centrada en lo que muestra esa vista
+  const u=clamp((n.W/2-x0)/((x1-x0)||1),0,1), dx=u*(1-r)*(x1-x0), dy=u*(1-r)*(y1-y0); g.transform((x1-x0)*r,(y1-y0)*r,x3-x0,y3-y0,x0+dx,y0+dy); g.drawImage(pl,0,0,1,1); g.restore();
   for(const o of n.enc||[]){ const im=o._im||(o._im=await imgDe(o.src)); g.globalAlpha=o.o; g.drawImage(im,o.x*ki,o.y*ki,o.w*ki,o.h*ki); } g.globalAlpha=1;
   const I=g.getImageData(0,0,c.width,c.height).data; if(ado) convertir(I,true); return {w:c.width,h:c.height,d:I}; }
 function proyectar(m,T){ const n=m.w*m.h, o=new Uint8ClampedArray(n*4), d=T.d, W1=T.w, H1=T.h, tot=m.SS*m.SS;
   for(let i=0;i<n;i++){ if(!m.q[i]) continue; const x=clamp(m.u[i]*W1-.5,0,W1-1.001), y=clamp(m.v[i]*H1-.5,0,H1-1.001), xi=x|0, yi=y|0, fx=x-xi, fy=y-yi, p=(yi*W1+xi)*4, q=p+W1*4, a=(1-fx)*(1-fy), b=fx*(1-fy), c=(1-fx)*fy, e=fx*fy;
     for(let z=0;z<3;z++) o[i*4+z]=d[p+z]*a+d[p+4+z]*b+d[q+z]*c+d[q+4+z]*e; o[i*4+3]=255*m.q[i]/tot; }
   return {x:m.x,y:m.y,w:m.w,h:m.h,d:o}; }
-const mkVe=(m,n)=>n.k?!!(m.ops&&n.k in m.ops?m.ops[n.k]:!n.oc):true;
+const mkOps=m=>((E.pref.v||{}).ops||{})[m.id]||{}, mkVe=(m,n)=>{ if(!n.k) return true; const o=mkOps(m); return !!(n.k in o?o[n.k]:!n.oc); };
 // Los PSD en Adobe RGB se mezclan en Adobe RGB (igual que Photoshop) y la imagen final sale en sRGB, que es lo que usa la web
 const TR=[new Float32Array(256),new Float32Array(256),new Uint8ClampedArray(4097),new Uint8ClampedArray(4097)]; for(let i=0;i<256;i++){ const v=i/255; TR[0][i]=v<=.04045?v/12.92:((v+.055)/1.055)**2.4; TR[1][i]=v**2.19921875; } for(let i=0;i<4097;i++){ const v=i/4096; TR[2][i]=255*v**(1/2.19921875); TR[3][i]=255*(v<=.0031308?v*12.92:1.055*v**(1/2.4)-.055); }
 const aAdobe=[.715125,.284875,0,0,1,0,0,.041195,.958805], aSRGB=[1.398345,-.398345,0,0,1,0,0,-.042965,1.042965];
@@ -60968,27 +60981,36 @@ async function armarMock(m,pl,k,blanco){
   const w=Math.round(m.w*k), h=Math.round(m.h*k), B={x:0,y:0,w,h,d:new Uint8ClampedArray(w*h*4)}; if(blanco) B.d.fill(255); let base=null;
   const soltar=()=>{ if(base){ mezclar(B,base.b,base.n.o,base.n.b); base=null; } };
   for(let i=0;i<m.capas.length;i++){ const n=m.capas[i], ve=mkVe(m,n); if(n.c&&!base) continue; if(!n.c) soltar(); if(!ve) continue;
+    if(n.t==='a'){ ajustar(n.c?base.b:B,n); continue; }
     let L; if(n.t==='d'){ if(n._mk!==k){ n._m=mapaMalla(n,k,w,h); n._mk=k; } L=proyectar(n._m,await interior(n,pl,k,mkAj(m.id,n.s),m.ado)); if(n.m){ const z=await capaBit(n.m,k); for(let y=0;y<L.h;y++) for(let x=0;x<L.w;x++){ const X=x+L.x-z.x, Y=y+L.y-z.y; L.d[(y*L.w+x)*4+3]*=X>=0&&Y>=0&&X<z.w&&Y<z.h?z.d[(Y*z.w+X)*4+3]/255:0; } } }
-    else L=await capaBit(n,k);
-    if(n.c) mezclar(base.b,L,n.o,n.b,true); else if(m.capas[i+1]&&m.capas[i+1].c) base={n,b:n.t==='d'?L:{...L,d:new Uint8ClampedArray(L.d)}}; else mezclar(B,L,n.o,n.b); }
+    else{ L=await capaBit(n,k); if(n.q2) L=pintarCapa(L,colorMk(n.q2),m.ado); }
+    if(n.c) mezclar(base.b,L,n.o,n.b,true); else if(m.capas[i+1]&&m.capas[i+1].c) base={n,b:n.t==='d'||n.q2?L:{...L,d:new Uint8ClampedArray(L.d)}}; else mezclar(B,L,n.o,n.b); }
   soltar(); if(m.ado) convertir(B.d,false); const c=lienzo(w,h); c.getContext('2d').putImageData(new ImageData(B.d,w,h),0,0); return c; }
 
 // ── Leer un PSD ──
 async function importarPSD(file){
   if(!window.agPsd) await cargarJS(AGPSD); const R=window.agPsd, leer=b=>R.readPsd(b,{skipThumbnail:true,skipCompositeImageData:true,skipLinkedFilesData:false}); const P=leer(await file.arrayBuffer()), av=new Set(), capas=[], so={}, nomS={}, slots=[], op0=[];
-  const aSrc=c=>new Promise(ok=>c.toBlob(b=>{ const r=new FileReader(); r.onload=()=>ok(r.result); r.readAsDataURL(b); },'image/webp',.94));
+  const aSrc=c=>new Promise(ok=>c.toBlob(b=>{ const r=new FileReader(); r.onload=()=>ok(r.result); r.readAsDataURL(b); },'image/webp',.96));
   // Mapa de bits de una capa, con su máscara, cortado al documento y sin bordes vacíos
-  const bits=async(l,w,h)=>{ let c=lienzo(w,h), g=c.getContext('2d',{willReadFrequently:true}); if(l.canvas&&l.canvas.width>1) g.drawImage(l.canvas,l.left||0,l.top||0); else if(l.vectorFill&&l.vectorFill.type==='color'){ const q=l.vectorFill.color; g.fillStyle='rgb('+[q.r,q.g,q.b].map(Math.round)+')'; g.fillRect(0,0,w,h); } else return null;
+  const bits=async(l,w,h,rc)=>{ let c=lienzo(w,h), g=c.getContext('2d',{willReadFrequently:true}); if(l.canvas&&l.canvas.width>1) g.drawImage(l.canvas,l.left||0,l.top||0); else if(l.vectorFill&&l.vectorFill.type==='color'){ const q=l.vectorFill.color; g.fillStyle='rgb('+[q.r,q.g,q.b].map(Math.round)+')'; g.fillRect(0,0,w,h); } else return null;
     const I=g.getImageData(0,0,w,h), d=I.data, fx=((l.effects||{}).gradientOverlay||[]).find(x=>x.enabled&&x.gradient&&x.gradient.type==='solid'), M=l.mask&&!l.mask.disabled&&l.mask;
     if(M){ const mw=M.canvas?M.canvas.width:0, md=mw?M.canvas.getContext('2d').getImageData(0,0,mw,M.canvas.height).data:null, mh=mw?M.canvas.height:0; for(let y=0;y<h;y++) for(let x=0;x<w;x++){ const X=x-M.left, Y=y-M.top, v=X>=0&&Y>=0&&X<mw&&Y<mh?md[(Y*mw+X)*4]:M.defaultColor??255; if(v<255) d[(y*w+x)*4+3]*=v/255; } }
-    let a=w, b=h, e=-1, f=-1; for(let y=0;y<h;y++) for(let x=0;x<w;x++) if(d[(y*w+x)*4+3]){ if(x<a) a=x; if(x>e) e=x; if(y<b) b=y; if(y>f) f=y; } if(e<0) return null;
+    let a=w, b=h, e=-1, f=-1; for(let y=0;y<h;y++) for(let x=0;x<w;x++) if(d[(y*w+x)*4+3]){ if(rc&&(x<rc[0]||y<rc[1]||x>=rc[2]||y>=rc[3])){ d[(y*w+x)*4+3]=0; continue; } if(x<a) a=x; if(x>e) e=x; if(y<b) b=y; if(y>f) f=y; } if(e<0) return null;
     const so1=((l.effects||{}).solidFill||[]).find(x=>x.enabled); if(so1){ const q=so1.color, a=so1.opacity??1; for(let i=0;i<d.length;i+=4) if(d[i+3]){ d[i]+=(q.r-d[i])*a; d[i+1]+=(q.g-d[i+1])*a; d[i+2]+=(q.b-d[i+2])*a; } }
     if(fx){ let A1=w, B1=h, E1=-1, F1=-1; for(let y=b;y<=f;y++) for(let x=a;x<=e;x++) if(d[(y*w+x)*4+3]>127){ if(x<A1) A1=x; if(x>E1) E1=x; if(y<B1) B1=y; if(y>F1) F1=y; } // se alinea con lo que de verdad se ve
       degrade(d,w,h,fx,l.fillOpacity??1,E1<0?[a,b,e-a+1,f-b+1]:[A1,B1,E1-A1+1,F1-B1+1]); }
     for(const [k,ad] of [['innerGlow',1],['outerGlow',0]]){ const q=(l.effects||{})[k]; if(!q||!q.enabled||!q.color) continue; const m=lienzo(w,h), mg=m.getContext('2d'), J=mg.createImageData(w,h); for(let i=3;i<d.length;i+=4) J.data[i]=d[i]; mg.putImageData(J,0,0); const z=lienzo(w,h), zg=z.getContext('2d',{willReadFrequently:true}); zg.filter='blur('+((q.size||{}).value||0)/2+'px)'; zg.drawImage(m,0,0); const Bz=zg.getImageData(0,0,w,h).data, op=q.opacity??1, co=[q.color.r,q.color.g,q.color.b];
       for(let i=0;i<d.length;i+=4){ const al=d[i+3]/255, t=Bz[i+3]/255; if(ad){ if(!al) continue; const v=op*Math.min(1,2*(1-t)); for(let y=0;y<3;y++) d[i+y]+=(255-(255-d[i+y])*(255-co[y])/255-d[i+y])*v; } else { const v=op*Math.min(1,2*t)*(1-al); if(v<.004) continue; const ar=al+v; for(let y=0;y<3;y++) d[i+y]=(d[i+y]*al+co[y]*v)/ar; d[i+3]=ar*255; } }
       if(!ad){ for(let y=0;y<h;y++) for(let x=0;x<w;x++) if(d[(y*w+x)*4+3]){ if(x<a) a=x; if(x>e) e=x; if(y<b) b=y; if(y>f) f=y; } } }
-    const r=lienzo(e-a+1,f-b+1); r.getContext('2d').putImageData(I,-a,-b); return {x:a,y:b,w:r.width,h:r.height,src:await aSrc(r)}; };
+    const r=lienzo(e-a+1,f-b+1); r.getContext('2d').putImageData(I,-a,-b); return {x:a,y:b,w:r.width,h:r.height,tr:semi(d),src:await aSrc(r)}; }, semi=d=>{ let t=0, o=1; for(let i=3;i<d.length;i+=4) if(d[i]){ o++; if(d[i]<247) t++; } return t/o; };
+  // Capas de ajuste → tabla de 256 valores
+  const tabla=j=>{ const C=j.channels||[], un=f=>Array.from({length:256},(_,i)=>Math.round(clamp(f(i),0,255)*10)/10), junta=T=>{ const g=T[0]||un(i=>i); return T[1]||T[2]||T[3]?[1,2,3].map(z=>T[z]?g.map((_,i)=>g[Math.round(T[z][i])]):g):g; };
+    if(j.type==='curves') return junta(C.map(p=>p&&p.length>1?un(curva(p)):null));
+    if(j.type==='levels') return junta(C.map(p=>p?un(i=>p.shadowOutput+(p.highlightOutput-p.shadowOutput)*clamp((i-p.shadowInput)/Math.max(1,p.highlightInput-p.shadowInput),0,1)**(1/(p.midtoneInput||1))):null));
+    if(j.type==='brightness/contrast'){ const b=j.brightness||0, c=j.contrast||0; if(j.useLegacy) return un(i=>(i+b-127)*(1+c/100)+127); const f=curva([{input:0,output:0},{input:127-b*.45,output:127+b*.45},{input:255,output:255}]), g=curva([{input:0,output:0},{input:64,output:64-c*.28},{input:191,output:191+c*.28},{input:255,output:255}]); return un(i=>g(clamp(f(i),0,255))); }
+    return null; };
+  const curva=p=>{ const n=p.length, x=p.map(q=>q.input), y=p.map(q=>q.output), M=Array(n).fill(0), u=Array(n).fill(0); for(let i=1;i<n-1;i++){ const s=(x[i]-x[i-1])/(x[i+1]-x[i-1]), q=s*M[i-1]+2; M[i]=(s-1)/q; u[i]=(6*((y[i+1]-y[i])/(x[i+1]-x[i])-(y[i]-y[i-1])/(x[i]-x[i-1]))/(x[i+1]-x[i-1])-s*u[i-1])/q; } M[n-1]=0; for(let i=n-2;i>=0;i--) M[i]=M[i]*M[i+1]+u[i];
+    return v=>{ if(v<=x[0]) return y[0]; if(v>=x[n-1]) return y[n-1]; let i=0; while(v>x[i+1]) i++; const h=x[i+1]-x[i], a=(x[i+1]-v)/h, b=(v-x[i])/h; return a*y[i]+b*y[i+1]+((a**3-a)*M[i]+(b**3-b)*M[i+1])*h*h/6; }; };
   function degrade(d,w,h,fx,rell,z){ // Superposición de degradado lineal
     const an=(fx.angle||0)*Math.PI/180, ux=Math.cos(an), uy=-Math.sin(an), sc=fx.scale||1, L=(Math.abs(z[2]*ux)+Math.abs(z[3]*uy))*sc, cx=z[0]+z[2]*(.5+((fx.offset||{}).x||0)), cy=z[1]+z[3]*(.5+((fx.offset||{}).y||0)), G=fx.gradient, en=(S,t,z)=>{ let i=0; while(i<S.length-1&&S[i+1].location<=t) i++; const A=S[i], Q=S[Math.min(i+1,S.length-1)]; if(A===Q||t<=A.location) return z(A); const f0=(t-A.location)/(Q.location-A.location), md=Q.midpoint||.5, f=f0<md?.5*f0/md:.5+.5*(f0-md)/(1-md), s=f+(f*f*(3-2*f)-f)*(G.smoothness??1), a=z(A), b=z(Q); return Array.isArray(a)?a.map((v,j)=>v+(b[j]-v)*s):a+(b-a)*s; };
     const N=1024, T=Array.from({length:N+1},(_,i)=>{ const t=fx.reverse?1-i/N:i/N; return [...en(G.colorStops,t,s=>[s.color.r,s.color.g,s.color.b]),en(G.opacityStops,t,s=>s.opacity)*(fx.opacity??1)]; });
@@ -60997,67 +61019,119 @@ async function importarPSD(file){
   const RD=/dise[nñ]|design|aqu[ií]|here|plantilla|arte\b|artwork/i;
   const objeto=async l=>{ const id=l.placedLayer.id; if(id in so) return so[id]; so[id]=null; const f=(P.linkedFiles||[]).find(x=>x.id===id); if(!f||!f.data) return null;
     const psd=f.data[0]===56&&f.data[1]===66; if(!psd) return so[id]=RD.test(l.name)?{W:l.placedLayer.width,H:l.placedLayer.height,bx:[0,0,l.placedLayer.width,0,l.placedLayer.width,l.placedLayer.height,0,l.placedLayer.height],pr:l.placedLayer.width/l.placedLayer.height,enc:[]}:null;
-    const Q=leer(f.data.buffer.slice(f.data.byteOffset,f.data.byteOffset+f.data.byteLength)), H0=[]; hoja(Q.children||[],x=>H0.push(x)); let i=-1, mx=0; H0.forEach((x,j)=>{ const p=x.placedLayer; if(!p) return; const t=p.transform, a=Math.abs((t[2]-t[0])*(t[7]-t[1])-(t[3]-t[1])*(t[6]-t[0])); if(a>mx){ mx=a; i=j; } });
+    const Q=leer(f.data.buffer.slice(f.data.byteOffset,f.data.byteOffset+f.data.byteLength)), H0=[]; hoja(Q.children||[],x=>H0.push(x)); let i=-1, mx=0; H0.forEach((x,j)=>{ const p=x.placedLayer; if(!p) return; const t=p.transform, a=Math.abs((t[2]-t[0])*(t[7]-t[1])-(t[3]-t[1])*(t[6]-t[0])); if(a>mx) mx=a; }); // de los diseños que quedaron adentro vale la posición del último (el de más arriba) que tenga tamaño de plantilla
+    H0.forEach((x,j)=>{ const p=x.placedLayer; if(p){ const t=p.transform; if(Math.abs((t[2]-t[0])*(t[7]-t[1])-(t[3]-t[1])*(t[6]-t[0]))>=mx*.5) i=j; } });
     let t, pr; if(i>=0){ const p=H0[i].placedLayer; t=p.transform; pr=p.width/p.height; } else { if(!RD.test(l.name)) return null; H0.forEach((x,j)=>{ const a=(x.right-x.left)*(x.bottom-x.top); if(x.canvas&&a>=mx){ mx=a; i=j; } }); if(i<0) return null; const x=H0[i]; t=[x.left,x.top,x.right,x.top,x.right,x.bottom,x.left,x.bottom]; pr=(x.right-x.left)/(x.bottom-x.top); }
-    const enc=[]; for(const x of H0.slice(i+1)){ if((x.opacity??1)<.01) continue; const b=await bits(x,Q.width,Q.height); if(b) enc.push({...b,o:x.opacity??1}); if(x.blendMode&&x.blendMode!=='normal') av.add('la capa «'+x.name+'» de adentro del objeto usa el modo '+x.blendMode); }
+    const enc=[]; for(const x of H0.slice(i+1)){ if((x.opacity??1)<.01||x.placedLayer||x.adjustment) continue; const b=await bits(x,Q.width,Q.height); /* sólo quedan los degradés (la parte negra de la mágica): lo opaco taparía el diseño nuevo */ if(b&&b.tr>.08) enc.push({...b,o:x.opacity??1}); if(x.blendMode&&x.blendMode!=='normal') av.add('la capa «'+x.name+'» de adentro del objeto usa el modo '+x.blendMode); }
     return so[id]={W:Q.width,H:Q.height,bx:t,pr,enc}; };
   const RO=/sombra|shadow/i, RM=/marca|agua|watermark/i, tieneD=l=>l.children?l.children.some(tieneD):!!l.placedLayer;
-  const rec=async(ls,op,raiz)=>{ let salta=false; for(const l of ls){ if(l.clipping&&salta) continue; if(!l.clipping) salta=false; const o=(l.opacity??1)*op;
-      if(l.children){ if(l.hidden){ salta=true; continue; } if(!/^(pass through|normal)$/.test(l.blendMode||'normal')) av.add('el grupo «'+l.name+'» usa el modo '+l.blendMode); if(l.mask) av.add('el grupo «'+l.name+'» tiene máscara'); await rec(l.children,o,raiz&&!tieneD(l)); continue; }
+  let gr='', cb=null; const rec=async(ls,op,raiz)=>{ let salta=false; for(const l of ls){ if(l.clipping&&salta) continue; if(!l.clipping) salta=false; const o=(l.opacity??1)*op;
+      if(l.children){ if(l.hidden){ salta=true; continue; } if(!/^(pass through|normal)$/.test(l.blendMode||'normal')) av.add('el grupo «'+l.name+'» usa el modo '+l.blendMode); if(l.mask) av.add('el grupo «'+l.name+'» tiene máscara'); const g0=gr; if(raiz) gr=l.name; await rec(l.children,o,raiz&&!tieneD(l)); gr=g0; continue; }
       if(l.hidden&&!(RO.test(l.name)&&/^(normal|multiply)$/.test(l.blendMode||'normal'))&&!RM.test(l.name)){ salta=true; continue; }
       const f=o*(l.fillOpacity??1), D0=l.placedLayer&&!l.hidden?await objeto(l):null; if(D0&&f<.01){ op0.push([l.placedLayer.id,l.name]); continue; } if(o<.01&&!l.hidden){ salta=true; continue; }
-      if(l.adjustment&&!l.vectorFill){ av.add('la capa de ajuste «'+l.name+'» no se aplica'); continue; } const b=l.blendMode||'normal'; if(!(b in MEZ)) av.add('el modo '+b+' («'+l.name+'»)');
-      const n={n:l.name,b,o:f}; if(l.clipping) n.c=1; if(l.effects&&!l.effects.disabled) for(const [k,v] of Object.entries(l.effects)) if(!/^(gradientOverlay|solidFill|innerGlow|outerGlow)$/.test(k)&&(Array.isArray(v)?v:[v]).some(x=>x&&x.enabled)) av.add('el efecto '+k+' de «'+l.name+'»');
+      if(l.adjustment&&!l.vectorFill){ const j=l.adjustment, T=tabla(j), n={n:l.name,t:'a',o:f}; if(gr) n.g=gr; if(l.clipping) n.c=1; if(T){ if(T.some((v,i)=>Array.isArray(v)||Math.abs(v-i)>.4)){ n.l=T; capas.push(n); } } else if(j.type==='vibrance'&&(j.vibrance||j.saturation)){ n.v=(j.vibrance||0)/100*.55+(j.saturation||0)/100; capas.push(n); } else if(!(j.type==='photo filter'&&(j.density||0)*f<.05)) av.add('la capa de ajuste «'+l.name+'» no se aplica'); continue; } const b=l.blendMode||'normal'; if(!(b in MEZ)) av.add('el modo '+b+' («'+l.name+'»)');
+      const n={n:l.name,b,o:f}; if(gr) n.g=gr; if(l.clipping) n.c=1; if(l.effects&&!l.effects.disabled) for(const [k,v] of Object.entries(l.effects)) if(!/^(gradientOverlay|solidFill|innerGlow|outerGlow)$/.test(k)&&(Array.isArray(v)?v:[v]).some(x=>x&&x.enabled)) av.add('el efecto '+k+' de «'+l.name+'»');
       if(RO.test(l.name)&&l.hidden) n.k='sombra'; else if(RM.test(l.name)) n.k='marca'; else if(raiz&&!l.clipping&&!l.placedLayer) n.k='c:'+l.name; if(l.hidden) n.oc=1;
       if(D0){ const p=l.placedLayer, wp=p.warp||{}, q=(p.nonAffineTransform||p.transform).slice(), mp=wp.style==='custom'&&wp.customEnvelopeWarp&&wp.customEnvelopeWarp.meshPoints; let ma; if(mp&&mp.length===16){ const xs=mp.map(z=>z.x), ys=mp.map(z=>z.y), a=Math.min(...xs), c=Math.max(...xs), e=Math.min(...ys), g=Math.max(...ys); ma=mp.map(z=>[(z.x-a)/(c-a),(z.y-e)/(g-e)]); } else { ma=Array.from({length:16},(_,i)=>[i%4/3,(i>>2)/3]); if(wp.style&&wp.style!=='none') av.add('la deformación «'+wp.style+'» de «'+l.name+'» (usá Deformar > Personalizada)'); }
-        const s=slots.length; slots.push(l.placedLayer.id); Object.assign(n,{t:'d',s,q,ma,...D0}); if(l.mask&&!l.mask.disabled){ const z=await bits({...l,canvas:null,vectorFill:{type:'color',color:{r:0,g:0,b:0}},effects:null},P.width,P.height); if(z) n.m=z; } }
-      else { const z=await bits(l,P.width,P.height); if(!z){ salta=true; continue; } Object.assign(n,{t:'b'},z); }
+        const s=slots.length; slots.push(l.placedLayer.id); Object.assign(n,{t:'d',s,q,ma,...D0}); if(!l.clipping) cb=null; if(l.mask&&!l.mask.disabled){ const z=await bits({...l,canvas:null,vectorFill:{type:'color',color:{r:0,g:0,b:0}},effects:null},P.width,P.height); if(z) n.m=z; } }
+      else { const z=await bits(l,P.width,P.height,l.clipping?cb:null); if(!z){ if(!l.clipping) salta=true; continue; } delete z.tr; Object.assign(n,{t:'b'},z); if(!l.clipping) cb=[z.x,z.y,z.x+z.w,z.y+z.h]; }
       capas.push(n); } };
   await rec(P.children||[],1,true); if(!slots.length) throw new Error('no encontré un objeto inteligente con el diseño. El PSD tiene que conservar las capas y el objeto inteligente donde ponés la plantilla.');
   op0.forEach(([id,n])=>{ nomS[id]=n.replace(/\(.*?\)/g,'').trim(); }); const lin=n=>n.toLowerCase().replace(/^./,x=>x.toUpperCase());
   const nom=file.name.replace(/\.[^.]+$/,'').replace(/[_-]+/g,' ').replace(/\b(mockup|final|copia|psd)\b/ig,'').replace(/\s+/g,' ').trim()||'Mockup';
   const pf=(P.imageResources||{}).iccProfile, ado=pf&&/Adobe RGB/.test(new TextDecoder('latin1').decode(pf))?1:0;
-  return {ado,id:nom.toLowerCase().normalize('NFD').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,''),nom,w:P.width,h:P.height,capas,slots:slots.map((id,i)=>lin(nomS[id]||'Diseño '+(i+1))),avisos:[...av],ops:{},f:Date.now()}; }
+  return {ado,id:nom.toLowerCase().normalize('NFD').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,''),nom,w:P.width,h:P.height,capas,slots:slots.map((id,i)=>lin(nomS[id]||'Diseño '+(i+1))),avisos:[...av]}; }
 
-// ── Librería (IndexedDB de este Chrome + archivo del repo) ──
-const idbMk=(modo,f)=>new Promise((ok,mal)=>{ const a=indexedDB.open('dsn-mockups',1); a.onupgradeneeded=()=>a.result.createObjectStore('m',{keyPath:'id'}); a.onerror=()=>mal(a.error); a.onsuccess=()=>{ const d=a.result, t=d.transaction('m',modo), r=f(t.objectStore('m')); t.oncomplete=()=>{ d.close(); ok(r&&r.result); }; t.onerror=()=>{ d.close(); mal(t.error); }; }; });
+// ── Librería: IndexedDB de este Chrome + nube (worker /dsn/*) ──
+// E = lo que comparten todas las PC. Cada dato lleva su hora (t) y gana el más nuevo; x = borrado.
+const E={col:{},mon:{},pref:{v:{},t:0}}, PRODS=['Taza Plástica','Taza Cerámica','Taza Mágica','Taza Interior y Asa Color','Jarro Térmico','Chop Polímero','Botella Aluminio'];
+let nube='', nubeT=0, nubeOcup=false, nubeOtra=false, prefT=0;
+const idbMk=(modo,f)=>new Promise((ok,mal)=>{ const a=indexedDB.open('dsn-montajes',1); a.onupgradeneeded=()=>a.result.createObjectStore('m',{keyPath:'id'}); a.onerror=()=>mal(a.error); a.onsuccess=()=>{ const d=a.result, t=d.transaction('m',modo), r=f(t.objectStore('m')); t.oncomplete=()=>{ d.close(); ok(r&&r.result); }; t.onerror=()=>{ d.close(); mal(t.error); }; }; });
 const limpioMk=m=>JSON.parse(JSON.stringify(m,(k,v)=>k[0]==='_'?undefined:v));
-const guardarMk=m=>idbMk('readwrite',s=>s.put(limpioMk(m))).catch(e=>{ console.warn('[diseñar] mockups',e); aviso('No se pudo guardar el mockup en este Chrome: queda sólo hasta recargar','warn'); });
-function sumarMk(m,on){ const i=mocks.findIndex(x=>x.id===m.id); if(i>=0) mocks[i]=m; else mocks.push(m); if(on){ mkOn.add(m.id); mkDib=false; } }
-function cargarMk(){ return mkListo||(mkListo=(async()=>{ try{ (await idbMk('readonly',s=>s.getAll())||[]).forEach(m=>sumarMk(m)); }catch(e){ console.warn('[diseñar] mockups',e); }
-    try{ const r=await fetch(MKJSON,{cache:'no-cache'}); if(r.ok){ const j=await r.json(); (j.mockups||[]).forEach(m=>{ if(!mocks.some(x=>x.id===m.id)){ m.repo=1; sumarMk(m); } }); } }catch(e){}
-    if(mocks.length&&!mkOn.size){ mocks.slice(0,3).forEach(m=>mkOn.add(m.id)); mkDib=false; } mkUI(); })()); }
-async function sumarMockups(files){ await cargarMk(); let n=0; const b=root().querySelector('[data-a="mkmas"]'), tx=b.textContent; b.disabled=true;
-  for(const f of files){ b.textContent='Leyendo '+f.name.slice(0,22)+'…'; await new Promise(r=>setTimeout(r,30)); try{ if(/\.json$/i.test(f.name)){ const j=JSON.parse(await f.text()); if(!Array.isArray(j.mockups)) throw new Error('ese archivo no es una librería de mockups'); for(const m of j.mockups){ delete m.repo; sumarMk(m,true); await guardarMk(m); n++; } } else { const m=await importarPSD(f); sumarMk(m,true); await guardarMk(m); n++; if(m.avisos.length) aviso(m.nom+': puede verse distinto que en Photoshop por '+m.avisos.slice(0,3).join('; ')+'.','warn'); } }catch(e){ console.error('[diseñar] mockup',e); aviso(f.name+': '+(e&&e.message||e),'error'); } }
-  b.disabled=false; b.textContent=tx; if(n){ taza=true; $('tz').style.display=''; tamVista(); valores(); aviso(n+' mockup'+(n>1?'s':'')+' en la librería de este Chrome','success'); } mkUI(); ver(); }
-function mkUI(){ const l=$('mkl'); if(!l) return; l.innerHTML=mocks.map(m=>'<button type="button" class="btn btn-sm btn-ghost" data-mkid="'+esc(m.id)+'" aria-pressed="'+mkOn.has(m.id)+'">'+esc(m.nom)+'</button>').join('')+'<button type="button" class="btn btn-sm btn-ghost" data-mkid="" aria-pressed="'+mkDib+'">Dibujada</button>';
-  $('mkd').style.display=mkDib?'':'none'; const g=$('mkg'), hay=new Set(); mocks.filter(m=>mkOn.has(m.id)).forEach(m=>{ hay.add(m.id); if(![...g.children].some(x=>x.dataset.mkm===m.id)){ const d=document.createElement('div'); d.className='mkc'; d.dataset.mkm=m.id; d.innerHTML='<canvas></canvas><div class="df" style="justify-content:center"><b></b><button type="button" class="btn btn-ghost btn-xs" data-mkb>⬇ PNG</button></div>'; d.querySelector('b').textContent=m.nom; g.append(d); } }); [...g.children].forEach(d=>{ if(d.dataset.mkm&&!hay.has(d.dataset.mkm)) d.remove(); });
-  if(mkF&&!hay.has(mkF.m)) mkF=null; if(!mkF&&hay.size) mkF={m:[...hay][0],s:0}; mkAjUI(); mkFirma=''; ver(); }
+const guardarMk=m=>idbMk('readwrite',s=>s.put(limpioMk(m))).catch(e=>{ console.warn('[diseñar] montajes',e); aviso('No se pudo guardar el montaje en este Chrome: queda sólo hasta recargar','warn'); });
+const guardarE=()=>idbMk('readwrite',s=>s.put({id:'#estado',e:JSON.parse(JSON.stringify(E))})).catch(()=>{});
+const prodMk=m=>m.p||'Otros', ordMk=m=>{ const i=PRODS.indexOf(m.p); return (i<0?99:i)*100+(m.ord||0); };
+function sumarMk(m,on){ const i=mocks.findIndex(x=>x.id===m.id); if(i>=0){ mocks[i]=m; const d=$('mkg')&&[...$('mkg').children].find(x=>x.dataset.mkm===m.id); if(d) d.remove(); } else mocks.push(m); mocks.sort((a,b)=>ordMk(a)-ordMk(b)||a.nom.localeCompare(b.nom,'es')); if(on) mkOn.add(m.id); }
+function mezclarE(r){ let n=0; if(!r) return 0; for(const s of ['col','mon']) for(const [k,v] of Object.entries(r[s]||{})) if(!E[s][k]||v.t>E[s][k].t){ E[s][k]=v; n++; } if(r.pref&&r.pref.t>E.pref.t){ E.pref=r.pref; n++; } return n; }
+function cargarMk(){ return mkListo||(mkListo=(async()=>{ try{ (await idbMk('readonly',s=>s.getAll())||[]).forEach(m=>m.id==='#estado'?mezclarE(m.e):sumarMk(m)); }catch(e){ console.warn('[diseñar] montajes',e); }
+    elegidosIni(); mkUI(); await sincronizar(); if(!mkOn.size) elegidosIni(); mkUI(); })()); }
+// La primera vez se marcan los que quedaron elegidos (en cualquier PC) y el último color usado
+function elegidosIni(){ const v=E.pref.v||{}; mkOn=new Set((v.sel||[]).filter(id=>mocks.some(m=>m.id===id))); mkDib=!mocks.length; if(v.mc){ const ini=['mci','mca','mcu'].every(k=>D[k]===MC[k]); MC={...MC,...v.mc}; if(ini) Object.assign(D,MC); } }
+function guardarPref(){ clearTimeout(prefT); prefT=setTimeout(()=>{ E.pref={v:{...E.pref.v,sel:[...mkOn],mc:MC},t:Date.now()}; guardarE(); sincronizar(); },1500); }
+
+// ── Nube ──
+async function pedirNube(ruta,op){ let r; try{ r=await fetch(WORKER+ruta,op); }catch(e){ throw new Error('sin conexión'); } if(r.ok) return r; let j={}; try{ j=await r.json(); }catch(e){} throw new Error(r.status===404&&!j.dsn?'falta actualizar el worker a v166':r.status===401?'entrá con tu cuenta de Mercado Libre':j.error||'HTTP '+r.status); }
+function estadoNube(t,mal){ nube=t; const e=$('mkn'); if(e){ e.textContent=t; e.style.color=mal?'#b45309':'#475569'; } }
+async function deAUno(l,n,f){ const q=[...l]; await Promise.all(Array.from({length:n},async()=>{ while(q.length) await f(q.shift()); })); }
+async function sincronizar(){ if(nubeOcup){ nubeOtra=true; return; } nubeOcup=true;
+  try{ if(!nubeT) estadoNube('Sincronizando…'); const r=await (await pedirNube('/dsn/estado')).json(); mezclarE(r.estado); let camb=false;
+    // subir lo que se agregó acá
+    const subir=mocks.filter(m=>m.pend&&!(E.mon[m.id]&&E.mon[m.id].x&&E.mon[m.id].t>m.v)); let i=0;
+    await deAUno(subir,2,async m=>{ estadoNube('Subiendo montajes: '+(++i)+' de '+subir.length+'…'); const v=m.v, ant=E.mon[m.id], c=limpioMk(m); delete c.pend; await pedirNube('/dsn/m/'+m.id+'?v='+v,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(c)}); if(m.v!==v) return; m.pend=0; E.mon[m.id]={v,t:Math.max(v,((ant||{}).t||0)+1)}; await guardarMk(m); if(ant&&ant.v&&ant.v!==v) pedirNube('/dsn/m/'+m.id+'?v='+ant.v,{method:'DELETE'}).catch(()=>{}); });
+    // mandar los cambios propios y quedarse con la mezcla
+    const S=r.estado||{}, dif={col:{},mon:{}}; let hay=0; for(const s of ['col','mon']) for(const [k,v] of Object.entries(E[s])) if(!((S[s]||{})[k]&&S[s][k].t>=v.t)){ dif[s][k]=v; hay=1; } if(E.pref.t>((S.pref||{}).t||0)){ dif.pref=E.pref; hay=1; }
+    if(hay) mezclarE((await (await pedirNube('/dsn/estado',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(dif)})).json()).estado);
+    // bajar lo que agregaron o cambiaron otras PC, y sacar lo borrado
+    for(const m of [...mocks]) if((E.mon[m.id]||{}).x&&!m.pend){ mocks=mocks.filter(x=>x!==m); mkOn.delete(m.id); await idbMk('readwrite',s=>s.delete(m.id)); camb=true; }
+    const bajo=Object.entries(E.mon).filter(([id,v])=>{ const m=mocks.find(x=>x.id===id); return !v.x&&(!m||(!m.pend&&m.v!==v.v)); }), eleg=new Set((E.pref.v||{}).sel||[]); let j=0, falla=0;
+    await deAUno(bajo,3,async([id,v])=>{ estadoNube('Bajando montajes: '+(++j)+' de '+bajo.length+'…'); try{ const m=await (await pedirNube('/dsn/m/'+id+'?v='+v.v)).json(); if(!Array.isArray(m.capas)) throw new Error('montaje dañado'); m.v=v.v; sumarMk(m,!nubeT&&eleg.has(id)); await guardarMk(m); camb=true; }catch(e){ falla++; console.warn('[diseñar] nube',id,e); } });
+    nubeT=Date.now(); guardarE(); estadoNube(falla?'⚠ '+falla+' montaje(s) no se pudieron bajar: se reintenta solo':'☁ Sincronizado en todas tus PC',falla); if(camb) mkUI(); else mkcUI(); verMkYa();
+  }catch(e){ console.warn('[diseñar] nube',e); estadoNube('⚠ Guardado sólo en esta PC: '+e.message,true); }
+  finally{ nubeOcup=false; if(nubeOtra){ nubeOtra=false; setTimeout(sincronizar,300); } } }
+// Al volver a la pestaña, y cada 2 minutos con los montajes a la vista, se trae lo que cambió en otra PC
+const verMkYa=()=>{ if(taza&&activa()) ver(); }, repasar=()=>{ if(mkListo&&taza&&activa()&&!document.hidden&&Date.now()-nubeT>20000) sincronizar(); };
+setInterval(()=>{ if(Date.now()-nubeT>120000) repasar(); },30000); document.addEventListener('visibilitychange',repasar); window.addEventListener('focus',repasar);
+
+async function sumarMockups(files){ await cargarMk(); let n=0; const b=root().querySelector('[data-a="mkmas"]'), tx=b.textContent, nuevoMk=async m=>{ delete m.repo; delete m.ops; m.v=Date.now(); m.pend=1; sumarMk(m,true); await guardarMk(m); n++; }; b.disabled=true;
+  for(const f of files){ b.textContent='Leyendo '+f.name.slice(0,22)+'…'; await new Promise(r=>setTimeout(r,30)); try{ if(/\.json$/i.test(f.name)){ const j=JSON.parse(await f.text()); if(!Array.isArray(j.mockups)) throw new Error('ese archivo no es una copia de montajes'); for(const m of j.mockups) await nuevoMk(m); for(const [k,v] of Object.entries(j.colores||{})) if(!E.col[k]||E.col[k].t<v.t) E.col[k]=v; } else { const m=await importarPSD(f); await nuevoMk(m); if(m.avisos.length) aviso(m.nom+': puede verse distinto que en Photoshop por '+m.avisos.slice(0,3).join('; ')+'.','warn'); } }catch(e){ console.error('[diseñar] montaje',e); aviso(f.name+': '+(e&&e.message||e),'error'); } }
+  b.disabled=false; b.textContent=tx; if(n){ mkDib=false; taza=true; $('tz').style.display=''; tamVista(); valores(); aviso(n+' montaje'+(n>1?'s agregados':' agregado'),'success'); guardarE(); guardarPref(); sincronizar(); } mkUI(); ver(); }
+
+// ── Elegir producto y vista ──
+function mkUI(){ const l=$('mkl'); if(!l) return; const G=new Map(); mocks.forEach(m=>{ const p=prodMk(m); G.has(p)||G.set(p,[]); G.get(p).push(m); });
+  const cas=(p,ms)=>{ const n=ms.filter(m=>mkOn.has(m.id)).length; return '<label class="dk"><input type="checkbox" data-mkp="'+esc(p)+'"'+(n===ms.length?' checked':'')+(n&&n<ms.length?' data-medio':'')+'>'+esc(p||'Todos los productos')+'</label>'; };
+  l.innerHTML=(mocks.length?'<div class="mkp" style="grid-column:1/-1;border:0;padding:0"><span style="font-size:12.5px">'+cas('',mocks)+'</span></div>':'<p style="grid-column:1/-1;font-size:12.5px;margin:0">Todavía no hay montajes en esta PC. Tocá «➕ Agregar» y elegí <b>'+MKJSON+'</b>, o un PSD.</p>')+[...G].map(([p,ms])=>'<div class="mkp">'+cas(p,ms)+ms.map(m=>'<button type="button" class="btn btn-xs btn-ghost" data-mkid="'+esc(m.id)+'" aria-pressed="'+mkOn.has(m.id)+'">'+esc(m.vis||m.nom)+'</button>').join('')+'</div>').join('')+'<div class="mkp"><span class="dk" style="cursor:default">Vista rápida</span><button type="button" class="btn btn-xs btn-ghost" data-mkid="" aria-pressed="'+mkDib+'">Taza dibujada que gira</button></div>';
+  l.querySelectorAll('[data-medio]').forEach(x=>x.indeterminate=true); if(nube) estadoNube(nube,nube[0]==='⚠');
+  $('mkd').style.display=mkDib?'':'none'; const g=$('mkg'), hay=new Set(), pone=m=>{ let d=[...g.children].find(x=>x.dataset.mkm===m.id); if(!d){ d=document.createElement('div'); d.className='mkc'; d.dataset.mkm=m.id; d.innerHTML='<canvas></canvas><div class="df" style="justify-content:center"><b></b><button type="button" class="btn btn-ghost btn-xs" data-mkb>⬇ PNG</button></div>'; } d.querySelector('b').textContent=m.nom; g.append(d); };
+  mocks.filter(m=>mkOn.has(m.id)).forEach(m=>{ hay.add(m.id); pone(m); }); [...g.children].forEach(d=>{ if(d.dataset.mkm&&!hay.has(d.dataset.mkm)){ const m=mocks.find(x=>x.id===d.dataset.mkm); if(m) soltarMk(m); d.remove(); } });
+  if(mkF&&!hay.has(mkF.m)) mkF=null; if(!mkF&&hay.size) mkF={m:[...hay][0],s:0}; mkAjUI(); mkcUI(); ver(); }
 function mkAjUI(){ const p=$('mka'), m=mkF&&mocks.find(x=>x.id===mkF.m); p.style.display=m?'':'none'; if(!m) return; const ks=[...new Set(m.capas.map(n=>n.k).filter(Boolean))], nm=k=>k==='sombra'?'Sombra de apoyo':k==='marca'?'Marca de agua':k.slice(2);
   p.innerHTML='<h3>'+esc(m.nom)+'</h3><div class="df" style="margin-bottom:8px">'+m.slots.map((s,i)=>'<button type="button" class="btn btn-ghost btn-xs" data-mks="'+i+'" aria-pressed="'+(i===mkF.s)+'">'+esc(s)+'</button>').join('')+'</div>'+rango('mk','x','Mover ↔',-150,150,.5,'%')+rango('mk','y','Mover ↕',-100,100,.5,'%')+rango('mk','w','Ancho',20,300,1,'%')+rango('mk','h','Alto',20,300,1,'%')+
-    '<div class="df" style="margin:6px 0">'+boton('mkigual','Restablecer')+(m.slots.length>1?boton('mktodas','Igual en todas'):'')+'</div>'+(ks.length?'<div class="df">'+ks.map(k=>'<label class="dk"><input type="checkbox" data-mko="'+esc(k)+'"'+(mkVe(m,m.capas.find(n=>n.k===k))?' checked':'')+'>'+esc(nm(k))+'</label>').join('')+'</div>':'')+(m.repo?'':'<div class="df" style="margin-top:8px">'+boton('mkborrar','Sacar de la librería')+'</div>'); valores(); }
+    '<div class="df" style="margin:6px 0">'+boton('mkigual','Restablecer')+(m.slots.length>1?boton('mktodas','Igual en todas'):'')+'</div>'+(ks.length?'<div class="df">'+ks.map(k=>'<label class="dk"><input type="checkbox" data-mko="'+esc(k)+'"'+(mkVe(m,m.capas.find(n=>n.k===k))?' checked':'')+'>'+esc(nm(k))+'</label>').join('')+'</div>':'')+'<div class="df" style="margin-top:8px">'+boton('mknombre','Cambiar nombre')+boton('mkborrar','Quitar')+'</div>'; valores(); }
+// ── Colores guardados (interior y asa) ──
+const tieneCol=m=>m.capas.some(n=>n.q2), colAct=()=>[D.mci,D.mcu?D.mci:D.mca].join().toLowerCase(), colores=()=>Object.entries(E.col).filter(([,c])=>!c.x).sort((a,b)=>a[1].n.localeCompare(b[1].n,'es'));
+function mkcUI(){ const c=$('mkc'); if(!c) return; c.style.display=mocks.some(m=>mkOn.has(m.id)&&tieneCol(m))?'':'none'; $('mka2').style.display=D.mcu?'none':''; const l=colores(), a=colAct(), h=l.map(([k,x])=>'<span><button type="button" data-mcp="'+esc(k)+'" aria-pressed="'+([x.i,x.a].join().toLowerCase()===a)+'"><i style="background:linear-gradient(90deg,'+esc(x.i)+' 50%,'+esc(x.a)+' 50%)"></i>'+esc(x.n)+'</button><button type="button" data-mcx="'+esc(k)+'" title="Borrar este color" aria-label="Borrar '+esc(x.n)+'">✕</button></span>').join('')||'<em style="color:#64748b">Elegí el color, escribile un nombre y guardalo. Después tocás los guardados para ir comparando.</em>'; const e=$('mcl'); if(e._h!==h){ e._h=h; e.innerHTML=h; } }
+function guardarColor(){ const e=$('mcn'), n=e.value.replace(/\s+/g,' ').trim(); if(!n){ e.focus(); return aviso('Escribí un nombre para el color, por ejemplo «Interior Azul Oscuro»','info'); } const ya=colores().find(([,c])=>c.n.toLowerCase()===n.toLowerCase()), k=ya?ya[0]:'c'+Date.now().toString(36)+Math.random().toString(36).slice(2,6); const [i,a]=colAct().split(',');
+  E.col[k]={n,i,a,t:Date.now()}; e.value=''; guardarE(); mkcUI(); sincronizar(); aviso('Color «'+n+'» '+(ya?'actualizado':'guardado'),'success'); }
 // ── Vista: se rehace sola cuando cambia el diseño ──
 function programarMk(){ clearTimeout(mkT); mkT=setTimeout(verMk,mkArr?15:140); }
 async function verMk(){ if(!taza||!activa()) return; if(mkOcup||arrastre){ return programarMk(); } mkOcup=true;
-  try{ const kt=(mkOn.size?1700:1000)/Math.max(W,H); if(!plano||plano.width!==Math.round(W*kt)||plano.height!==Math.round(H*kt)) plano=lienzo(W*kt,H*kt); let h=0; if(!mkArr){ pintar(plano,kt,false); const d=new Uint32Array(plano.getContext('2d').getImageData(0,0,plano.width,plano.height).data.buffer); for(let i=0;i<d.length;i+=3) h=(Math.imul(h,31)+d[i])|0; } if(mkDib) montaje($('taza'));
-    for(const m of mocks.filter(x=>mkOn.has(x.id))){ const d=[...$('mkg').children].find(x=>x.dataset.mkm===m.id); if(!d||(mkArr&&mkArr.m!==m)) continue; const alto=clamp(altoDock-150,170,560), k=Math.min(1,alto*DP/m.h), f=[mkArr?'':h,k,JSON.stringify((D.mk||{})[m.id]||0),JSON.stringify(m.ops||0),W,H].join('|'); if(!mkArr&&d._f===f) continue; const c=await armarMock(m,plano,k), v=d.firstChild; v.width=c.width; v.height=c.height; v.style.height=alto+'px'; v.getContext('2d').drawImage(c,0,0); d._f=mkArr?'':f; if(!mkArr) await pausa(); }
+  try{ if(MC.mci!==D.mci||MC.mca!==D.mca||MC.mcu!==D.mcu){ MC={mci:D.mci,mca:D.mca,mcu:D.mcu}; guardarPref(); } mkcUI();
+    const kt=(mkOn.size?1700:1000)/Math.max(W,H); if(!plano||plano.width!==Math.round(W*kt)||plano.height!==Math.round(H*kt)) plano=lienzo(W*kt,H*kt); let h=0; if(!mkArr){ pintar(plano,kt,false); const d=new Uint32Array(plano.getContext('2d').getImageData(0,0,plano.width,plano.height).data.buffer); for(let i=0;i<d.length;i+=3) h=(Math.imul(h,31)+d[i])|0; } if(mkDib) montaje($('taza'));
+    const col=colAct(), alto=mkOn.size>2?270:clamp(altoDock-170,240,460);
+    for(const m of mocks.filter(x=>mkOn.has(x.id))){ const d=[...$('mkg').children].find(x=>x.dataset.mkm===m.id); if(!d||(mkArr&&mkArr.m!==m)) continue; const k=Math.min(1,alto*DP/m.h), f=[mkArr?'':h,k,JSON.stringify((D.mk||{})[m.id]||0),JSON.stringify(mkOps(m)),tieneCol(m)?col:'',W,H].join('|'); if(!mkArr&&d._f===f) continue; const c=await armarMock(m,plano,k), v=d.firstChild; v.width=c.width; v.height=c.height; v.style.height=alto+'px'; v.getContext('2d').drawImage(c,0,0); d._f=mkArr?'':f; if(!mkArr) await pausa(); }
   }catch(e){ console.error('[diseñar] montaje',e); if(!mkErr[e.message]){ mkErr[e.message]=1; aviso('Montaje: '+e.message,'error'); } } finally{ mkOcup=false; } }
+const archivoMk=m=>{ const l=x=>x.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,''), a=colAct(), c=tieneCol(m)&&colores().find(([,x])=>[x.i,x.a].join().toLowerCase()===a); return l(m.nom+(c?' '+c[1].n:''))+'-'+hora()+'.png'; };
 async function bajarMk(ids,btn){ const tx=btn.textContent; btn.disabled=true; const ms=mocks.filter(m=>ids.includes(m.id)); let n=0;
   try{ medir(); await Promise.all(D.capas.filter(l=>l.t==='texto').map(l=>pedirFuente(l.font).catch(()=>{}))); const pl=lienzo(W,H); pintar(pl,1,true); const grande=$('mkt').value==='2', blanco=$('mkf').value==='1'; while(mkOcup) await pausa(); mkOcup=true;
-    for(const m of ms){ btn.textContent=ms.length>1?(++n)+' de '+ms.length+'…':'Generando…'; await pausa(); const c=await armarMock(m,pl,grande?Math.max(1,2000/Math.max(m.w,m.h)):1,blanco); bajar(await blobDe(c),m.id+'-'+hora()+'.png'); if(ms.length>1) await new Promise(r=>setTimeout(r,350)); } aviso(ms.length+' imagen'+(ms.length>1?'es':'')+' descargada'+(ms.length>1?'s':''),'success');
-  }catch(e){ console.error('[diseñar] mockup',e); aviso('No se pudo generar: '+e.message,'error'); } finally{ mkOcup=false; btn.disabled=false; btn.textContent=tx; mkFirma=''; ver(); } }
+    for(const m of ms){ btn.textContent=ms.length>1?(++n)+' de '+ms.length+'…':'Generando…'; await pausa(); soltarMk(m); const c=await armarMock(m,pl,grande?Math.max(1,2000/Math.max(m.w,m.h)):1,blanco); soltarMk(m); bajar(await blobDe(c),archivoMk(m)); c.width=0; if(ms.length>1) await new Promise(r=>setTimeout(r,350)); } aviso(ms.length+' imagen'+(ms.length>1?'es':'')+' descargada'+(ms.length>1?'s':''),'success');
+  }catch(e){ console.error('[diseñar] montaje',e); aviso('No se pudo generar: '+e.message,'error'); } finally{ mkOcup=false; btn.disabled=false; btn.textContent=tx; ver(); } }
 function accionMk(a,btn){ const m=mkF&&mocks.find(x=>x.id===mkF.m);
-  if(a==='mkmas') $('fm').click(); else if(a==='mktodos'){ if(!mkOn.size) return aviso('Elegí al menos un mockup','info'); bajarMk([...mkOn],btn); }
-  else if(a==='mklib'){ if(!mocks.length) return aviso('Todavía no hay mockups en la librería','info'); bajar(new Blob([JSON.stringify({v:1,mockups:mocks.map(x=>{ const c=limpioMk(x); delete c.repo; return c; })})],{type:'application/json'}),MKJSON); }
+  if(a==='mkmas') $('fm').click(); else if(a==='mktodos'){ if(!mkOn.size) return aviso('Elegí al menos un montaje','info'); bajarMk([...mkOn],btn); }
+  else if(a==='mkcol') guardarColor();
+  else if(a==='mklib'){ if(!mocks.length) return aviso('Todavía no hay montajes','info'); bajar(new Blob([JSON.stringify({v:2,colores:Object.fromEntries(colores()),mockups:mocks.map(x=>{ const c=limpioMk(x); delete c.pend; return c; })})],{type:'application/json'}),MKJSON); }
   else if(!m) return; else if(a==='mkigual'){ confirmar(); ponerMk(m.id,mkF.s,MK0); valores(); }
   else if(a==='mktodas'){ confirmar(); const v=mkAj(m.id,mkF.s); m.slots.forEach((_,i)=>ponerMk(m.id,i,v)); }
-  else if(a==='mkborrar'){ if(!confirm('¿Sacar «'+m.nom+'» de la librería de este Chrome? El PSD no se toca.')) return; mocks=mocks.filter(x=>x!==m); mkOn.delete(m.id); idbMk('readwrite',s=>s.delete(m.id)).catch(()=>{}); if(!mkOn.size) mkDib=true; mkUI(); } }
+  else if(a==='mknombre'){ const n=(prompt('Nombre del montaje (producto · vista):',m.nom)||'').replace(/\s+/g,' ').trim().slice(0,80); if(!n||n===m.nom) return; const q=n.split(' · '); m.nom=n; if(q.length>1){ m.p=q[0]; m.vis=q.slice(1).join(' · '); } else { delete m.p; m.vis=n; } m.v=Date.now(); m.pend=1; sumarMk(m); guardarMk(m).then(sincronizar); mkUI(); }
+  else if(a==='mkborrar'){ if(!confirm('¿Quitar «'+m.nom+'» de los montajes en todas tus PC? El PSD no se toca.')) return; const v=(E.mon[m.id]||{}).v; mocks=mocks.filter(x=>x!==m); mkOn.delete(m.id); E.mon[m.id]={x:1,t:Date.now()}; idbMk('readwrite',s=>s.delete(m.id)).catch(()=>{}); guardarE(); sincronizar(); if(v) pedirNube('/dsn/m/'+m.id+'?v='+v,{method:'DELETE'}).catch(()=>{}); if(!mocks.length) mkDib=true; mkUI(); guardarPref(); } }
 function eventosMk(r){
-  r.addEventListener('click',e=>{ const b=e.target.closest('[data-mkid]'), s=e.target.closest('[data-mks]'), d=e.target.closest('[data-mkb]'); if(b){ const id=b.dataset.mkid; if(!id) mkDib=!mkDib; else if(mkOn.has(id)) mkOn.delete(id); else { mkOn.add(id); mkF={m:id,s:0}; } mkUI(); } else if(s){ mkF.s=+s.dataset.mks; mkAjUI(); } else if(d) bajarMk([d.closest('.mkc').dataset.mkm],d); });
-  r.addEventListener('change',e=>{ const k=e.target.dataset.mko; if(k!==undefined){ const m=mocks.find(x=>x.id===mkF.m); m.ops={...(m.ops||{}),[k]:e.target.checked}; if(!m.repo) guardarMk(m); ver(); } });
+  r.addEventListener('click',e=>{ const q=s=>e.target.closest(s), b=q('[data-mkid]'), s=q('[data-mks]'), d=q('[data-mkb]'), c=q('[data-mcp]'), x=q('[data-mcx]'); if(b){ const id=b.dataset.mkid; if(!id) mkDib=!mkDib; else if(mkOn.has(id)) mkOn.delete(id); else { mkOn.add(id); mkF={m:id,s:0}; } mkUI(); guardarPref(); } else if(s){ mkF.s=+s.dataset.mks; mkAjUI(); } else if(d) bajarMk([d.closest('.mkc').dataset.mkm],d);
+    else if(c){ const v=E.col[c.dataset.mcp]; confirmar(); D.mci=v.i; D.mca=v.a; D.mcu=v.i===v.a; cambioHecho(); valores(); mkcUI(); } else if(x){ const v=E.col[x.dataset.mcx]; if(!confirm('¿Borrar el color «'+v.n+'» en todas tus PC?')) return; E.col[x.dataset.mcx]={...v,x:1,t:Date.now()}; guardarE(); mkcUI(); sincronizar(); } });
+  r.addEventListener('change',e=>{ const k=e.target.dataset.mko, p=e.target.dataset.mkp; if(k!==undefined){ const m=mocks.find(x=>x.id===mkF.m), v=E.pref.v||{}; E.pref.v={...v,ops:{...v.ops,[m.id]:{...mkOps(m),[k]:e.target.checked}}}; guardarPref(); ver(); }
+    else if(p!==undefined){ const ms=mocks.filter(m=>!p||prodMk(m)===p); ms.forEach(m=>e.target.checked?mkOn.add(m.id):mkOn.delete(m.id)); if(p&&e.target.checked) mkF={m:ms[0].id,s:0}; mkUI(); guardarPref(); } });
+  $('mcn').addEventListener('keydown',e=>{ if(e.key==='Enter'){ e.preventDefault(); guardarColor(); } });
   // Tocar una taza la elige; arrastrar corre el diseño sobre la taza
   const g=$('mkg'), pos=(e,m)=>{ const q=e.target.getBoundingClientRect(); return [(e.clientX-q.left)/q.width*m.w,(e.clientY-q.top)/q.height*m.h]; };
-  g.addEventListener('pointerdown',e=>{ const d=e.target.tagName==='CANVAS'&&e.target.closest('.mkc'); if(!d||e.button) return; const m=mocks.find(x=>x.id===d.dataset.mkm); if(!m) return; const p=pos(e,m); let n=null; for(const c of m.capas) if(c.t==='d'&&c._m){ const q=c._m, x=Math.floor(p[0]*c._mk)-q.x, y=Math.floor(p[1]*c._mk)-q.y; if(x>=0&&y>=0&&x<q.w&&y<q.h&&q.q[y*q.w+x]) n=c; } mkF={m:m.id,s:n?n.s:mkF&&mkF.m===m.id?mkF.s:0}; mkAjUI(); if(!n) return; e.preventDefault(); confirmar(); mkArr={m,n,p,a:mkAj(m.id,n.s)}; e.target.setPointerCapture(e.pointerId); });
+  g.addEventListener('pointerdown',e=>{ const d=e.target.tagName==='CANVAS'&&e.target.closest('.mkc[data-mkm]'); if(!d||e.button) return; const m=mocks.find(x=>x.id===d.dataset.mkm); if(!m) return; const p=pos(e,m); let n=null; for(const c of m.capas) if(c.t==='d'&&c._m){ const q=c._m, x=Math.floor(p[0]*c._mk)-q.x, y=Math.floor(p[1]*c._mk)-q.y; if(x>=0&&y>=0&&x<q.w&&y<q.h&&q.q[y*q.w+x]) n=c; } mkF={m:m.id,s:n?n.s:mkF&&mkF.m===m.id?mkF.s:0}; mkAjUI(); if(!n) return; e.preventDefault(); confirmar(); mkArr={m,n,p,a:mkAj(m.id,n.s)}; e.target.setPointerCapture(e.pointerId); });
   g.addEventListener('pointermove',e=>{ if(!mkArr) return; const {m,n,p,a}=mkArr, q=pos(e,m), w=Math.abs(n.q[2]-n.q[0]), h=Math.abs(n.q[7]-n.q[1]); ponerMk(m.id,n.s,{x:clamp(Math.round((a.x+(q[0]-p[0])/w*100)*2)/2,-150,150),y:e.shiftKey?a.y:clamp(Math.round((a.y+(q[1]-p[1])/h*100)*2)/2,-100,100)}); valores(); });
   const f=()=>{ if(mkArr){ mkArr=null; ver(); } }; g.addEventListener('pointerup',f); g.addEventListener('pointercancel',f);
   $('fm').addEventListener('change',e=>{ const l=[...e.target.files]; e.target.value=''; if(l.length) sumarMockups(l); }); }
@@ -61095,9 +61169,9 @@ function armar(){
   '#section-disenar .dpos{display:flex;flex-wrap:wrap;gap:5px 7px;align-items:center;margin-bottom:8px;font-size:12px}#section-disenar .dpos label{display:inline-flex;align-items:center;gap:4px;margin:0;font-weight:600}#section-disenar .dpos input{width:56px;text-align:right;padding:4px 6px;font-size:12px}#section-disenar .dpos .btn{padding:5px 6px}#section-disenar .dpos input:disabled{opacity:.45}'+
   '#section-disenar .dest{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;font-size:12px;padding:6px 2px 2px}'+
   '#section-disenar .dsplit{flex:none;height:14px;cursor:row-resize;display:flex;align-items:center;justify-content:center;touch-action:none}#section-disenar .dsplit::before{content:"";width:64px;height:4px;border-radius:2px;background:#94a3b8}#section-disenar .dsplit:hover::before{background:#2563eb}'+
-  '#section-disenar .ddock{flex:1;min-height:0;overflow-y:auto;display:grid;grid-template-columns:repeat(auto-fit,minmax(205px,1fr));gap:10px;align-items:start;align-content:start}#section-disenar .dpila{display:flex;flex-direction:column;gap:10px;min-width:0}#section-disenar .ancho #dsn-div{grid-column:2/-1}#section-disenar .angosto #dsn-div{grid-column:1/-1}#section-disenar :is(.ddock,.dlat) h3{margin-bottom:7px}#section-disenar :is(.ddock,.dlat) select{padding:5px 8px;font-size:12px;height:auto}#section-disenar .ddock .dr{grid-template-columns:80px minmax(0,1fr) 56px;gap:5px}#section-disenar #dsn-est{grid-template-columns:repeat(auto-fill,minmax(58px,1fr));gap:5px}#section-disenar .ancho #dsn-est{grid-template-columns:repeat(auto-fill,minmax(88px,1fr))}#section-disenar #dsn-est button{padding:3px 2px;font-size:10.5px;line-height:1.15}#section-disenar #dsn-est svg{max-height:42px!important}#section-disenar .ddock #dsn-tz{grid-column:1/-1}'+
+  '#section-disenar .ddock{flex:1;min-height:0;overflow-y:auto;display:grid;grid-template-columns:repeat(auto-fit,minmax(205px,1fr));gap:10px;align-items:start;align-content:start}#section-disenar .dpila{display:flex;flex-direction:column;gap:10px;min-width:0}#section-disenar #dsn-tz{grid-column:1/-1}#section-disenar .ancho #dsn-aj{grid-column:1/-1;columns:3 230px;column-gap:26px}#section-disenar .ancho #dsn-aj>*{break-inside:avoid}#section-disenar .ancho #dsn-aj .dr{grid-template-columns:84px minmax(0,1fr) 56px}#section-disenar .angosto #dsn-div{grid-column:1/-1}#section-disenar :is(.ddock,.dlat) h3{margin-bottom:7px}#section-disenar :is(.ddock,.dlat) select{padding:5px 8px;font-size:12px;height:auto}#section-disenar .ddock .dr{grid-template-columns:80px minmax(0,1fr) 56px;gap:5px}#section-disenar #dsn-est{grid-template-columns:repeat(auto-fill,minmax(58px,1fr));gap:5px}#section-disenar .ancho #dsn-est{grid-template-columns:repeat(auto-fill,minmax(88px,1fr))}#section-disenar #dsn-est button{padding:3px 2px;font-size:10.5px;line-height:1.15}#section-disenar #dsn-est svg{max-height:42px!important}#section-disenar .ddock #dsn-tz{grid-column:1/-1}'+
   '#section-disenar .dn{display:flex;align-items:center;gap:2px}#section-disenar .dn i{font-style:normal;color:#64748b;font-size:10px;width:16px;flex:none;letter-spacing:-.2px}#section-disenar .dn input{width:100%;min-width:0;text-align:right;padding:2px 4px;font-size:12px;height:22px;border:1px solid transparent;background:transparent;border-radius:5px;font-variant-numeric:tabular-nums}#section-disenar .dn input:hover,#section-disenar .dn input:focus{border-color:#94a3b8;background:#fff}'+
-  '#section-disenar .mkw{display:flex;gap:12px;align-items:flex-start}#section-disenar .mkg{flex:1;min-width:0;display:flex;flex-wrap:wrap;gap:12px;justify-content:center}#section-disenar .mkc canvas{display:block;max-width:100%;margin:0 auto 6px;cursor:grab;touch-action:none;border-radius:8px;background:repeating-conic-gradient(#eef1f6 0 25%,#fff 0 50%) 0 0/18px 18px}#section-disenar .mkc b{font-size:12px}#section-disenar .mka{width:218px;flex:none}#section-disenar .mka .dr{grid-template-columns:58px minmax(0,1fr) 56px;gap:5px}#section-disenar .angosto .mkw{flex-direction:column}#section-disenar .dgc{position:absolute;display:none;pointer-events:none;border:1.5px solid #fff;box-shadow:0 0 0 1px #0f172a,inset 0 0 0 1px #0f172a;box-sizing:border-box}#section-disenar .btn[aria-pressed=true]{background:#2563eb;border-color:#2563eb;color:#fff}#section-disenar #dsn-gbar{flex-wrap:nowrap;white-space:nowrap}#section-disenar .dpos .dr{margin:0;grid-template-columns:auto 120px 62px;flex:none}#section-disenar .dpos .dr input{width:100%}#section-disenar .dpos .dr input[type=range]{padding:0}#section-disenar #dsn-gq{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}#section-disenar .dzo{display:inline-flex;align-items:center;gap:2px}#section-disenar .dzo .btn{padding:3px 8px}#section-disenar .dzo b{min-width:42px;text-align:center;font-variant-numeric:tabular-nums}#section-disenar .dest .btn{padding:4px 8px}#section-disenar .dcol{display:inline-flex;align-items:center;gap:6px;font:500 12px var(--font);color:#0f172a;background:#fff;border:1px solid #cbd5e1;border-radius:7px;padding:3px 8px 3px 4px;cursor:pointer}#section-disenar .dcol i{width:24px;height:20px;border-radius:5px;border:1px solid rgba(15,23,42,.25)}'+
+  '#section-disenar .mkw{display:flex;gap:12px;align-items:flex-start}#section-disenar .mkg{flex:1;min-width:0;display:flex;flex-wrap:wrap;gap:12px;justify-content:center}#section-disenar .mkc canvas{display:block;max-width:100%;margin:0 auto 6px;cursor:grab;touch-action:none;border-radius:8px;background:repeating-conic-gradient(#eef1f6 0 25%,#fff 0 50%) 0 0/18px 18px}#section-disenar .mkc b{font-size:12px}#section-disenar .mka{width:218px;flex:none;position:sticky;top:0}#section-disenar .mkl{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:6px 18px;margin-bottom:10px}#section-disenar .mkp{display:flex;flex-wrap:wrap;gap:4px;align-items:center;align-content:flex-start;border-top:1px solid #e2e8f0;padding-top:6px}#section-disenar .mkp .dk{flex:1 0 100%;font-weight:700;color:#0f172a}#section-disenar .mkl [aria-pressed=true],#section-disenar .mcl [aria-pressed=true]{background:#2563eb;border-color:#2563eb;color:#fff}#section-disenar .mkco{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;background:#f1f5f9;border-radius:8px;padding:9px 11px;margin-bottom:12px;font-size:12px}#section-disenar .mkco input[type=text]{width:200px;padding:5px 8px;font-size:12px}#section-disenar .mcl{flex:1 0 100%;display:flex;flex-wrap:wrap;gap:6px}#section-disenar .mcl span{display:inline-flex}#section-disenar .mcl button{font:500 12px var(--font);border:1px solid #cbd5e1;background:#fff;color:#0f172a;padding:4px 8px;cursor:pointer;display:inline-flex;gap:6px;align-items:center}#section-disenar .mcl button:first-child{border-radius:7px 0 0 7px}#section-disenar .mcl button:last-child{border-radius:0 7px 7px 0;border-left:0;color:#64748b}#section-disenar .mcl i{width:16px;height:16px;border-radius:50%;border:1px solid rgba(15,23,42,.35)}#section-disenar .mka .dr{grid-template-columns:58px minmax(0,1fr) 56px;gap:5px}#section-disenar .angosto .mkw{flex-direction:column}#section-disenar .dgc{position:absolute;display:none;pointer-events:none;border:1.5px solid #fff;box-shadow:0 0 0 1px #0f172a,inset 0 0 0 1px #0f172a;box-sizing:border-box}#section-disenar .btn[aria-pressed=true]{background:#2563eb;border-color:#2563eb;color:#fff}#section-disenar #dsn-gbar{flex-wrap:nowrap;white-space:nowrap}#section-disenar .dpos .dr{margin:0;grid-template-columns:auto 120px 62px;flex:none}#section-disenar .dpos .dr input{width:100%}#section-disenar .dpos .dr input[type=range]{padding:0}#section-disenar #dsn-gq{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}#section-disenar .dzo{display:inline-flex;align-items:center;gap:2px}#section-disenar .dzo .btn{padding:3px 8px}#section-disenar .dzo b{min-width:42px;text-align:center;font-variant-numeric:tabular-nums}#section-disenar .dest .btn{padding:4px 8px}#section-disenar .dcol{display:inline-flex;align-items:center;gap:6px;font:500 12px var(--font);color:#0f172a;background:#fff;border:1px solid #cbd5e1;border-radius:7px;padding:3px 8px 3px 4px;cursor:pointer}#section-disenar .dcol i{width:24px;height:20px;border-radius:5px;border:1px solid rgba(15,23,42,.25)}'+
   '#section-disenar #dsn-cv{display:block;flex:none;touch-action:none}'+
   '#section-disenar .df{display:flex;flex-wrap:wrap;gap:8px;align-items:center}#section-disenar h3{font-size:13.5px;font-weight:700;margin-bottom:10px;color:#0f172a}'+
   '#section-disenar .dr{display:grid;grid-template-columns:80px minmax(0,1fr) 62px;gap:7px;align-items:center;margin:0 0 4px;font-size:12px}'+
@@ -61125,7 +61199,9 @@ function armar(){
     '<div class="dest"><b id="dsn-msg" role="status" style="flex:1;min-width:180px"></b>'+boton('goma','🧽 Borrador (X)')+'<span class="dzo" title="Rueda del mouse sobre la plantilla: acercar o alejar. Espacio o botón del medio: mover la vista">'+boton('zmenos','−')+'<b id="dsn-zp">100%</b>'+boton('zmas','+')+boton('zfit','⤢ Ver todo (F4)')+'</span>'+tilde('v','guias','Guías')+tilde('v','taza','Ver montaje')+'<span id="dsn-med"></span></div>'+
     '<div class="dsplit" id="dsn-split" title="Arrastrá para agrandar la plantilla o las herramientas · doble clic: automático"></div>'+
     '<div class="ddock" id="dsn-dock">'+
-    '<div class="card" id="dsn-tz" style="display:none"><div class="df" style="margin-bottom:8px"><b>Montaje</b><span class="df" id="dsn-mkl"></span><span style="flex:1"></span>'+boton('mkmas','➕ Agregar PSD')+boton('mklib','💾 Guardar librería')+'<select id="dsn-mkf" aria-label="Fondo" style="width:auto"><option value="0">Fondo transparente</option><option value="1">Fondo blanco</option></select><select id="dsn-mkt" aria-label="Tamaño" style="width:auto"><option value="1">Tamaño del PSD</option><option value="2">Grande (2000 px)</option></select>'+boton('mktodos','⬇ Descargar elegidos','primary')+'</div>'+
+    '<div class="card" id="dsn-tz" style="display:none"><div class="df" style="margin-bottom:9px"><b style="font-size:13.5px">Montajes</b><span id="dsn-mkn" role="status" style="font-size:11.5px;color:#475569"></span><span style="flex:1"></span>'+boton('mkmas','➕ Agregar')+boton('mklib','💾 Copia de seguridad')+'<select id="dsn-mkf" aria-label="Fondo" style="width:auto"><option value="0">Fondo transparente</option><option value="1">Fondo blanco</option></select><select id="dsn-mkt" aria-label="Calidad" style="width:auto"><option value="2">Alta calidad (2000 px o más)</option><option value="1">Tamaño del PSD</option></select>'+boton('mktodos','⬇ Descargar elegidos','primary')+'</div>'+
+    '<div id="dsn-mkl" class="mkl"></div>'+
+    '<div id="dsn-mkc" class="mkco" style="display:none"><b>Interior y asa</b>'+color('d','mci','Interior')+'<span id="dsn-mka2">'+color('d','mca','Asa')+'</span>'+tilde('d','mcu','Asa igual al interior')+'<span style="flex:1"></span><input type="text" id="dsn-mcn" maxlength="40" placeholder="Ej.: Interior Azul Oscuro" aria-label="Nombre del color">'+boton('mkcol','💾 Guardar color')+'<div id="dsn-mcl" class="mcl"></div></div>'+
     '<div class="mkw"><div id="dsn-mkg" class="mkg"><div id="dsn-mkd"><div class="df" style="justify-content:center"><canvas id="dsn-taza" width="520" height="460" style="height:clamp(170px,calc(var(--dk) - 135px),460px);max-width:100%;cursor:ew-resize;touch-action:none"></canvas></div><div class="df" style="justify-content:center;margin-top:8px">'+boton('g70','Lado izquierdo')+boton('g0','Frente')+boton('g-70','Lado derecho')+boton('bajartaza','⬇ Descargar vista')+'<label class="dk" id="dsn-tapaw">Tapa <select id="dsn-tapa" aria-label="Color de la tapa"><option value="negra">Negra</option><option value="blanca">Blanca</option></select></label></div></div></div><div id="dsn-mka" class="mka" style="display:none"></div></div></div>'+
     '<div class="card" id="dsn-aj"></div>'+
     '<div class="dpila" id="dsn-pila"><div class="card" id="dsn-med0"><h3>Medida y fotos</h3><select id="dsn-medida" aria-label="Medida">'+MEDIDAS.map(m=>'<option value="'+m[0]+'">'+m[1]+'</option>').join('')+'</select>'+
@@ -61333,7 +61409,7 @@ function eventos(){
     if(t===$('esp')){ espejo=t.checked; return; }
     if(t===$('w')||t===$('h')){ cambiarMedida(+$('w').value,+$('h').value); return; }
     if(t===$('medida')){ if(v==='otra'){ t.dataset.otra='1'; valores(); } else{ delete t.dataset.otra; cambiarMedida(...v.split('x').map(Number)); } return; }
-    if(s.v){ if(s.v==='guias') guias=v; else{ taza=v; $('tz').style.display=v?'':'none'; if(v) cargarMk(); tamVista(); $('dock').scrollTop=0; } ver(); return; }
+    if(s.v){ if(s.v==='guias') guias=v; else{ taza=v; $('tz').style.display=v?'':'none'; if(v) cargarMk(); tamVista(); } ver(); return; }
     const r2=s.d?'d':s.s?'s':s.cel?'cel':s.bo?'bo':s.mk?'mk':''; if(r2){ salida(t); poner(r2,s[r2],v); } });
   // Valores escritos a mano: Enter o salir del campo los aplica; ↑ ↓ suman y restan
   const escrito=t=>{ const n=leerNum(t.value); if(t.dataset.p){ if(!isNaN(n)) ponerMedida(t.dataset.p,n); ver(); return; }
